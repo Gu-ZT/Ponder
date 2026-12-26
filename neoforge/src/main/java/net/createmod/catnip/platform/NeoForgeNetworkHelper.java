@@ -1,62 +1,38 @@
 package net.createmod.catnip.platform;
 
+import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
+
 import net.createmod.catnip.net.base.CatnipPacketRegistry;
-import net.createmod.catnip.net.base.ClientboundPacketPayload;
-import net.createmod.catnip.net.base.ServerboundPacketPayload;
 import net.createmod.catnip.platform.services.NetworkHelper;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.network.registration.PayloadRegistrar;
-
-import org.jetbrains.annotations.ApiStatus;
 
 public class NeoForgeNetworkHelper implements NetworkHelper {
 	@ApiStatus.Internal
 	@Override
 	public void registerPackets(CatnipPacketRegistry packetRegistry) {
-		ModContainer container = ModList.get().getModContainerById(packetRegistry.modId).orElseThrow();
-		container.getEventBus().addListener((RegisterPayloadHandlersEvent e) -> {
-			PayloadRegistrar registrar = e.registrar(packetRegistry.networkVersion);
-
-			for (CatnipPacketRegistry.PacketType<?> type : packetRegistry.packetsView) {
-				boolean clientbound = ClientboundPacketPayload.class.isAssignableFrom(type.clazz());
-				boolean serverbound = ServerboundPacketPayload.class.isAssignableFrom(type.clazz());
-				if (clientbound && serverbound) {
-					throw new IllegalStateException("Packet class is both clientbound and serverbound: " + type.clazz());
-				} else if (clientbound) {
-					CatnipPacketRegistry.PacketType<ClientboundPacketPayload> casted = (CatnipPacketRegistry.PacketType<ClientboundPacketPayload>) type;
-						registrar.playToClient(casted.type(), casted.codec(), (payload, ctx) -> {
-							ctx.enqueueWork(() -> {
-								payload.handleInternal(ctx.player());
-							});
-						});
-				} else if (serverbound) {
-					CatnipPacketRegistry.PacketType<ServerboundPacketPayload> casted = (CatnipPacketRegistry.PacketType<ServerboundPacketPayload>) type;
-					registrar.playToServer(casted.type(), casted.codec(), (payload, ctx) -> {
-						ctx.enqueueWork(() -> {
-							payload.handle((ServerPlayer) ctx.player());
-						});
-					});
-				}
+		ModList.get().getModContainerById(packetRegistry.modId).ifPresent((ModContainer container) -> {
+			IEventBus bus = container.getEventBus();
+			if (bus != null) {
+				bus.addListener((RegisterPayloadHandlersEvent e) -> packetRegistry.registerInto(e));
 			}
 		});
 	}
 
-	@OnlyIn(Dist.CLIENT)
 	@Override
 	public void sendToServer(CustomPacketPayload payload) {
-		PacketDistributor.sendToServer(payload);
+		ClientPacketDistributor.sendToServer(payload);
 	}
 
 	@Override
@@ -85,7 +61,7 @@ public class NeoForgeNetworkHelper implements NetworkHelper {
 	}
 
 	@Override
-	public void sendToClientsAround(ServerLevel serverLevel, Vec3 pos, double radius, CustomPacketPayload payload) {
-		PacketDistributor.sendToPlayersNear(serverLevel, null, pos.x(), pos.y(), pos.z(), radius, payload);
+	public void sendToClientsAround(ServerLevel serverLevel, @Nullable ServerPlayer excluded, Vec3 pos, double radius, CustomPacketPayload payload) {
+		PacketDistributor.sendToPlayersNear(serverLevel, excluded, pos.x(), pos.y(), pos.z(), radius, payload);
 	}
 }

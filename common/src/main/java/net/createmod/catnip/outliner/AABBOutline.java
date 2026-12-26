@@ -9,13 +9,12 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.createmod.catnip.render.BindableTexture;
 import net.createmod.catnip.render.PonderRenderTypes;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class AABBOutline extends Outline {
-
 	protected AABB bb;
 
 	protected final Vector3f minPosTemp1 = new Vector3f();
@@ -85,13 +84,11 @@ public class AABBOutline extends Outline {
 	protected void renderBoxFace(PoseStack.Pose pose, SuperRenderTypeBuffer buffer, boolean cull, Direction highlightedFace, Vector3f minPos, Vector3f maxPos, Direction face, Vector4f color, int lightmap) {
 		boolean highlighted = face == highlightedFace;
 
-		// TODO: Presumably, the other texture should be used, but this was not noticed before so fixing it may lead to suboptimal visuals.
-		//BindableTexture faceTexture = highlighted ? params.hightlightedFaceTexture : params.faceTexture;
 		BindableTexture faceTexture = params.faceTexture;
 		if (faceTexture == null)
 			return;
 
-		RenderType renderType = PonderRenderTypes.outlineTranslucent(faceTexture.getLocation(), cull);
+		RenderType renderType = PonderRenderTypes.outlineTranslucent(faceTexture.getId(), cull);
 		VertexConsumer consumer = buffer.getLateBuffer(renderType);
 
 		float alphaMult = highlighted ? 1 : 0.5f;
@@ -120,7 +117,6 @@ public class AABBOutline extends Outline {
 
 		switch (face) {
 			case DOWN -> {
-				// 0 1 2 3
 				pos0.set(minX, minY, maxZ);
 				pos1.set(minX, minY, minZ);
 				pos2.set(maxX, minY, minZ);
@@ -130,7 +126,6 @@ public class AABBOutline extends Outline {
 				normal.set(0, -1, 0);
 			}
 			case UP -> {
-				// 4 5 6 7
 				pos0.set(minX, maxY, minZ);
 				pos1.set(minX, maxY, maxZ);
 				pos2.set(maxX, maxY, maxZ);
@@ -140,7 +135,6 @@ public class AABBOutline extends Outline {
 				normal.set(0, 1, 0);
 			}
 			case NORTH -> {
-				// 7 2 1 4
 				pos0.set(maxX, maxY, minZ);
 				pos1.set(maxX, minY, minZ);
 				pos2.set(minX, minY, minZ);
@@ -150,7 +144,6 @@ public class AABBOutline extends Outline {
 				normal.set(0, 0, -1);
 			}
 			case SOUTH -> {
-				// 5 0 3 6
 				pos0.set(minX, maxY, maxZ);
 				pos1.set(minX, minY, maxZ);
 				pos2.set(maxX, minY, maxZ);
@@ -160,7 +153,6 @@ public class AABBOutline extends Outline {
 				normal.set(0, 0, 1);
 			}
 			case WEST -> {
-				// 4 1 0 5
 				pos0.set(minX, maxY, minZ);
 				pos1.set(minX, minY, minZ);
 				pos2.set(minX, minY, maxZ);
@@ -170,7 +162,6 @@ public class AABBOutline extends Outline {
 				normal.set(-1, 0, 0);
 			}
 			case EAST -> {
-				// 6 3 2 7
 				pos0.set(maxX, maxY, maxZ);
 				pos1.set(maxX, minY, maxZ);
 				pos2.set(maxX, minY, minZ);
@@ -223,5 +214,4 @@ public class AABBOutline extends Outline {
 		origin.set(maxPos.x(), maxPos.y(), minPos.z());
 		bufferCuboidLine(pose, consumer, origin, Direction.SOUTH, lineLengthZ, lineWidth, color, lightmap, disableNormals);
 	}
-
 }

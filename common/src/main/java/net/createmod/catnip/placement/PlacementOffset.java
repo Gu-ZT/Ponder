@@ -2,32 +2,33 @@ package net.createmod.catnip.placement;
 
 import java.util.function.Function;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
-import net.createmod.catnip.platform.CatnipServices;
-import net.minecraft.advancements.CriteriaTriggers;
+import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.level.BlockEvent;
 
 public class PlacementOffset {
-
 	private final boolean success;
 	private Vec3i pos;
 	private Function<BlockState, BlockState> stateTransform;
@@ -81,10 +82,9 @@ public class PlacementOffset {
 	}
 
 	public BlockPos getBlockPos() {
-		if (pos instanceof BlockPos)
-			return (BlockPos) pos;
-
-		return new BlockPos(pos);
+		if (pos instanceof BlockPos blockPos)
+			return blockPos;
+		return new BlockPos(pos.getX(), pos.getY(), pos.getZ());
 	}
 
 	public Function<BlockState, BlockState> getTransform() {
@@ -103,25 +103,22 @@ public class PlacementOffset {
 	public boolean isReplaceable(Level world) {
 		if (!success)
 			return false;
-
-		return world.getBlockState(new BlockPos(pos)).canBeReplaced();
+		return world.getBlockState(getBlockPos()).canBeReplaced();
 	}
 
-	public ItemInteractionResult placeInWorld(Level world, BlockItem blockItem, Player player, InteractionHand hand, BlockHitResult ray) {
-
+	public InteractionResult placeInWorld(Level world, BlockItem blockItem, Player player, InteractionHand hand, BlockHitResult ray) {
 		if (!isReplaceable(world))
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.PASS;
 
-		if (world.isClientSide)
-			return ItemInteractionResult.SUCCESS;
+		if (world.isClientSide())
+			return InteractionResult.SUCCESS;
 
 		UseOnContext context = new UseOnContext(player, hand, ray);
-		BlockPos newPos = new BlockPos(pos);
-		ItemStack stackBefore = player.getItemInHand(hand)
-			.copy();
+		BlockPos newPos = getBlockPos();
+		ItemStack stackBefore = player.getItemInHand(hand).copy();
 
 		if (!world.mayInteract(player, newPos))
-			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+			return InteractionResult.PASS;
 
 		BlockState state = stateTransform.apply(blockItem.getBlock().defaultBlockState());
 		if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
@@ -129,25 +126,31 @@ public class PlacementOffset {
 			state = state.setValue(BlockStateProperties.WATERLOGGED, fluidState.getType() == Fluids.WATER);
 		}
 
-		if (CatnipServices.HOOKS.playerPlaceSingleBlock(player, world, newPos, state)) {
-			return ItemInteractionResult.FAIL;
+		BlockSnapshot snapshot = BlockSnapshot.create(world.dimension(), world, newPos);
+		world.setBlockAndUpdate(newPos, state);
+
+		BlockEvent.EntityPlaceEvent placeEvent = new BlockEvent.EntityPlaceEvent(snapshot, IPlacementHelper.ID, player);
+		if (NeoForge.EVENT_BUS.post(placeEvent).isCanceled()) {
+			snapshot.restore(snapshot.getFlags() | 3);
+			return InteractionResult.FAIL;
 		}
 
 		BlockState newState = world.getBlockState(newPos);
-		SoundType soundtype = newState.getSoundType();
-		world.playSound(null, newPos, soundtype.getPlaceSound(), SoundSource.BLOCKS, (soundtype.getVolume() + 1.0F) / 2.0F, soundtype.getPitch() * 0.8F);
+		BlockSoundSet soundSet = newState.getSounds(world);
+		soundSet.placeSound().ifPresent(sound ->
+			world.playSound(null, newPos, sound.value(), SoundSource.BLOCKS,
+				(soundSet.volume() + 1.0F) / 2.0F, soundSet.pitch() * 0.8F));
 		world.gameEvent(GameEvent.BLOCK_PLACE, newPos, GameEvent.Context.of(player, newState));
 
 		player.awardStat(Stats.ITEM_USED.get(blockItem));
-		newState.getBlock()
-			.setPlacedBy(world, newPos, newState, player, stackBefore);
+		newState.getBlock().setPlacedBy(world, newPos, newState, player, stackBefore);
 
-		if (player instanceof ServerPlayer)
-			CriteriaTriggers.PLACED_BLOCK.trigger((ServerPlayer) player, newPos, context.getItemInHand());
+		if (player instanceof ServerPlayer serverPlayer)
+			CriteriaTriggers.PLACED_BLOCK.trigger(serverPlayer, newPos, context.getItemInHand());
 
 		if (!player.isCreative())
 			context.getItemInHand().shrink(1);
 
-		return ItemInteractionResult.SUCCESS;
+		return InteractionResult.SUCCESS;
 	}
 }

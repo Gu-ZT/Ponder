@@ -1,10 +1,10 @@
 package net.createmod.catnip.gui.element;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
 
-import net.createmod.catnip.theme.Color;
+import net.createmod.catnip.gui.UIRenderHelper;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -48,33 +48,40 @@ public class TextStencilElement extends DelegatedStencilElement {
 	}
 
 	@Override
-	public void renderStencil(GuiGraphics graphics) {
-
-		float x = 0, y = 0;
-		if (centerHorizontally)
-			x = width / 2f - font.width(component) / 2f;
-
-		if (centerVertically)
-			y = height / 2f - (font.lineHeight - 1) / 2f;
-
-		graphics.drawString(font, component, Math.round(x), Math.round(y), Color.BLACK.getRGB(), false);
-		graphics.flush();
+	public void render(GuiGraphicsExtractor graphics) {
+		graphics.pose().pushMatrix();
+		transform(graphics);
+		renderStencil(graphics);
+		graphics.pose().popMatrix();
 	}
 
 	@Override
-	public void renderElement(GuiGraphics graphics) {
-		float x = 0, y = 0;
+	public void renderStencil(GuiGraphicsExtractor graphics) {
+		float textX = 0, textY = 0;
 		if (centerHorizontally)
-			x = width / 2f - font.width(component) / 2f;
+			textX = width / 2f - font.width(component) / 2f;
 
 		if (centerVertically)
-			y = height / 2f - (font.lineHeight - 1) / 2f;
+			textY = height / 2f - (font.lineHeight - 1) / 2f;
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(x, y, 0);
+		int color = UIRenderHelper.COLOR_TEXT.getFirst().copy().scaleAlphaForText(alpha).getRGB();
+		graphics.text(font, component, Math.round(textX), Math.round(textY), color, false);
+	}
+
+	@Override
+	public void renderElement(GuiGraphicsExtractor graphics) {
+		float textX = 0, textY = 0;
+		if (centerHorizontally)
+			textX = width / 2f - font.width(component) / 2f;
+
+		if (centerVertically)
+			textY = height / 2f - (font.lineHeight - 1) / 2f;
+
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
+		poseStack.translate(textX, textY);
 		element.render(graphics, font.width(component), font.lineHeight + 2, alpha);
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
 	public MutableComponent getComponent() {

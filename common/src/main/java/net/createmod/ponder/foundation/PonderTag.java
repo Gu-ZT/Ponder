@@ -1,34 +1,29 @@
 package net.createmod.ponder.foundation;
 
-import javax.annotation.Nullable;
-
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.createmod.catnip.gui.element.ScreenElement;
 import net.createmod.ponder.Ponder;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 public class PonderTag implements ScreenElement {
 
-	/**
-	 * Highlight.ALL is a special PonderTag, used to indicate that all Tags
-	 * for a certain Scene should be highlighted instead of selected single ones
-	 */
-	public static final class Highlight {
-		public static final ResourceLocation ALL = Ponder.asResource("_all");
+	public static class Highlight {
+		public static final Identifier ALL = Ponder.asResource("_all");
 	}
 
-	private final ResourceLocation id;
+	private final Identifier id;
 	@Nullable
-	private final ResourceLocation textureIconLocation;
+	private final Identifier textureIconLocation;
 	private final ItemStack itemIcon;
 	private final ItemStack mainItem;
 
-
-	public PonderTag(ResourceLocation id, @Nullable ResourceLocation textureIconLocation, ItemStack itemIcon,
+	public PonderTag(Identifier id, @Nullable Identifier textureIconLocation, ItemStack itemIcon,
 					 ItemStack mainItem) {
 		this.id = id;
 		this.textureIconLocation = textureIconLocation;
@@ -36,7 +31,7 @@ public class PonderTag implements ScreenElement {
 		this.mainItem = mainItem;
 	}
 
-	public ResourceLocation getId() {
+	public Identifier getId() {
 		return id;
 	}
 
@@ -52,21 +47,21 @@ public class PonderTag implements ScreenElement {
 		return PonderIndex.getLangAccess().getTagDescription(id);
 	}
 
-	public void render(GuiGraphics graphics, int x, int y) {
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(x, y, 0);
+	@Override
+	public void render(GuiGraphicsExtractor graphics, int x, int y) {
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
+		poseStack.translate(x, y);
 		if (textureIconLocation != null) {
-			//RenderSystem.setShaderTexture(0, icon);
-			poseStack.scale(0.25f, 0.25f, 1);
-			graphics.blit(textureIconLocation, 0, 0, 0, 0, 0, 64, 64, 64, 64);
+			poseStack.scale(0.25f, 0.25f);
+			graphics.blit(GuiPipeline.TEXTURED, textureIconLocation, 0, 0, 0, 0, 64, 64, 64, 64);
 		} else if (!itemIcon.isEmpty()) {
-			poseStack.translate(-2, -2, 0);
-			poseStack.scale(1.25f, 1.25f, 1.25f);
+			poseStack.translate(-2, -2);
+			poseStack.scale(1.25f, 1.25f);
 			GuiGameElement.of(itemIcon)
 				.render(graphics);
 		}
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
 	@Override

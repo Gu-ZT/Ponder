@@ -2,70 +2,50 @@ package net.createmod.catnip.impl.client.render.model;
 
 import java.util.Iterator;
 
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
-import dev.engine_room.flywheel.lib.model.baked.VirtualBlockGetter;
 import net.createmod.catnip.client.render.model.ShadeSeparatedBufferSource;
 import net.createmod.catnip.client.render.model.ShadeSeparatedResultConsumer;
-import net.createmod.catnip.impl.client.render.TransformingVertexConsumer;
-import net.createmod.ponder.render.VirtualRenderHelper;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.ItemBlockRenderTypes;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockModelLighter;
+import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
-import net.neoforged.neoforge.client.ChunkRenderTypeSet;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
-// Modified from https://github.com/Engine-Room/Flywheel/blob/2f67f54c8898d91a48126c3c753eefa6cd224f84/forge/src/lib/java/dev/engine_room/flywheel/lib/model/baked/BakedModelBufferer.java
 public final class BakedModelBuffererImpl {
 	private static final ThreadLocal<ThreadLocalObjects> THREAD_LOCAL_OBJECTS = ThreadLocal.withInitial(ThreadLocalObjects::new);
 
 	private BakedModelBuffererImpl() {
 	}
 
-	public static void bufferModel(BakedModel model, BlockPos pos, BlockAndTintGetter level, BlockState state, @Nullable PoseStack poseStack, ShadeSeparatedBufferSource bufferSource) {
+	public static void bufferModel(BlockStateModel model, BlockPos pos, BlockAndTintGetter level, BlockState state, @Nullable PoseStack poseStack, ShadeSeparatedBufferSource bufferSource) {
 		ThreadLocalObjects objects = THREAD_LOCAL_OBJECTS.get();
-		if (poseStack == null) {
-			poseStack = objects.identityPoseStack;
-		}
-		RandomSource random = objects.random;
-		UniversalMeshEmitter universalEmitter = objects.universalEmitter;
+		PoseStack ms = poseStack != null ? poseStack : objects.identityPoseStack;
+		UniversalMeshEmitter emitter = objects.universalEmitter;
+		Minecraft mc = Minecraft.getInstance();
+		ModelBlockRenderer blockRenderer = new ModelBlockRenderer(mc.options.ambientOcclusion().get(), false, mc.getBlockColors());
 
 		long seed = state.getSeed(pos);
-		ModelData modelData = level.getModelData(pos);
-		if (modelData == ModelData.EMPTY && level instanceof VirtualBlockGetter) {
-			modelData = VirtualRenderHelper.VIRTUAL_DATA;
-		}
-		modelData = model.getModelData(level, pos, state, modelData);
-		random.setSeed(seed);
-		ChunkRenderTypeSet renderTypes = model.getRenderTypes(state, random, modelData);
-
-		ModelBlockRenderer blockRenderer = Minecraft.getInstance()
-			.getBlockRenderer()
-			.getModelRenderer();
-
-		for (RenderType renderType : renderTypes) {
-			universalEmitter.prepare(bufferSource, renderType);
-			poseStack.pushPose();
-			blockRenderer.tesselateBlock(level, model, state, pos, poseStack, universalEmitter, false, random, seed, OverlayTexture.NO_OVERLAY, modelData, renderType);
-			poseStack.popPose();
-		}
-
-		universalEmitter.clear();
+		emitter.prepare(bufferSource, ms);
+		blockRenderer.tesselateBlock(emitter, 0f, 0f, 0f, level, pos, state, model, seed);
+		emitter.clear();
 	}
 
-	public static void bufferModel(BakedModel model, BlockPos pos, BlockAndTintGetter level, BlockState state, @Nullable PoseStack poseStack, ShadeSeparatedResultConsumer resultConsumer) {
+	public static void bufferModel(BlockStateModel model, BlockPos pos, BlockAndTintGetter level, BlockState state, @Nullable PoseStack poseStack, ShadeSeparatedResultConsumer resultConsumer) {
 		ThreadLocalObjects objects = THREAD_LOCAL_OBJECTS.get();
 		DefaultShadeSeparatedBufferSource bufferSource = objects.defaultBufferSource;
 		bufferSource.prepare(resultConsumer);
@@ -75,62 +55,50 @@ public final class BakedModelBuffererImpl {
 
 	public static void bufferBlocks(Iterator<BlockPos> posIterator, BlockAndTintGetter level, @Nullable PoseStack poseStack, boolean renderFluids, ShadeSeparatedBufferSource bufferSource) {
 		ThreadLocalObjects objects = THREAD_LOCAL_OBJECTS.get();
-		if (poseStack == null) {
-			poseStack = objects.identityPoseStack;
-		}
-		RandomSource random = objects.random;
-		UniversalMeshEmitter universalEmitter = objects.universalEmitter;
-		TransformingVertexConsumer transformingWrapper = objects.transformingWrapper;
+		PoseStack ms = poseStack != null ? poseStack : objects.identityPoseStack;
+		UniversalMeshEmitter emitter = objects.universalEmitter;
+		QuadInstance fluidQuadInstance = objects.fluidQuadInstance;
 
-		BlockRenderDispatcher renderDispatcher = Minecraft.getInstance()
-			.getBlockRenderer();
-
-		ModelBlockRenderer blockRenderer = renderDispatcher.getModelRenderer();
-		ModelBlockRenderer.enableCaching();
+		Minecraft mc = Minecraft.getInstance();
+		ModelBlockRenderer blockRenderer = new ModelBlockRenderer(mc.options.ambientOcclusion().get(), true, mc.getBlockColors());
+		FluidRenderer fluidRenderer = renderFluids ? new FluidRenderer(mc.getModelManager().getFluidStateModelSet()) : null;
+		BlockModelLighter.enableCaching();
 
 		while (posIterator.hasNext()) {
 			BlockPos pos = posIterator.next();
 			BlockState state = level.getBlockState(pos);
 
-			if (renderFluids) {
+			if (renderFluids && fluidRenderer != null) {
 				FluidState fluidState = state.getFluidState();
-
 				if (!fluidState.isEmpty()) {
-					RenderType renderType = ItemBlockRenderTypes.getRenderLayer(fluidState);
-
-					transformingWrapper.prepare(bufferSource.getBuffer(renderType, true), poseStack);
-
-					poseStack.pushPose();
-					poseStack.translate(pos.getX() - (pos.getX() & 0xF), pos.getY() - (pos.getY() & 0xF), pos.getZ() - (pos.getZ() & 0xF));
-					renderDispatcher.renderLiquid(pos, level, transformingWrapper, state, fluidState);
-					poseStack.popPose();
+					ms.pushPose();
+					ms.translate(pos.getX(), pos.getY(), pos.getZ());
+					PoseStack.Pose pose = ms.last();
+					fluidRenderer.tesselate(level, pos, (ChunkSectionLayer layer, float x, float y, float z, BakedQuad quad, int tintColor, int brightness, int lightCoords) -> {
+						RenderType renderType = SuperRenderTypeBuffer.convertLayerToType(layer);
+						VertexConsumer vc = bufferSource.getBuffer(renderType, true);
+						fluidQuadInstance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+						fluidQuadInstance.setLightCoords(lightCoords);
+						fluidQuadInstance.setColor(tintColor);
+						vc.putBakedQuad(pose, quad, fluidQuadInstance);
+					}, state, fluidState);
+					ms.popPose();
 				}
 			}
 
 			if (state.getRenderShape() == RenderShape.MODEL) {
 				long seed = state.getSeed(pos);
-				BakedModel model = renderDispatcher.getBlockModel(state);
-				ModelData modelData = level.getModelData(pos);
-				if (modelData == ModelData.EMPTY && level instanceof VirtualBlockGetter) {
-					modelData = VirtualRenderHelper.VIRTUAL_DATA;
-				}
-				modelData = model.getModelData(level, pos, state, modelData);
-				random.setSeed(seed);
-				ChunkRenderTypeSet renderTypes = model.getRenderTypes(state, random, modelData);
-
-				for (RenderType renderType : renderTypes) {
-					universalEmitter.prepare(bufferSource, renderType);
-					poseStack.pushPose();
-					poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
-					blockRenderer.tesselateBlock(level, model, state, pos, poseStack, universalEmitter, true, random, seed, OverlayTexture.NO_OVERLAY, modelData, renderType);
-					poseStack.popPose();
-				}
+				BlockStateModel model = mc.getModelManager().getBlockStateModelSet().get(state);
+				ms.pushPose();
+				ms.translate(pos.getX(), pos.getY(), pos.getZ());
+				emitter.prepare(bufferSource, ms);
+				blockRenderer.tesselateBlock(emitter, 0f, 0f, 0f, level, pos, state, model, seed);
+				ms.popPose();
 			}
 		}
 
-		ModelBlockRenderer.clearCache();
-		transformingWrapper.clear();
-		universalEmitter.clear();
+		BlockModelLighter.clearCache();
+		emitter.clear();
 	}
 
 	public static void bufferBlocks(Iterator<BlockPos> posIterator, BlockAndTintGetter level, @Nullable PoseStack poseStack, boolean renderFluids, ShadeSeparatedResultConsumer resultConsumer) {
@@ -143,10 +111,8 @@ public final class BakedModelBuffererImpl {
 
 	private static class ThreadLocalObjects {
 		public final PoseStack identityPoseStack = new PoseStack();
-		public final RandomSource random = RandomSource.createNewThreadLocalInstance();
-
 		public final DefaultShadeSeparatedBufferSource defaultBufferSource = new DefaultShadeSeparatedBufferSource();
 		public final UniversalMeshEmitter universalEmitter = new UniversalMeshEmitter();
-		public final TransformingVertexConsumer transformingWrapper = new TransformingVertexConsumer();
+		public final QuadInstance fluidQuadInstance = new QuadInstance();
 	}
 }

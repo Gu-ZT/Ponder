@@ -6,11 +6,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
-import org.joml.Vector3f;
-
 import net.createmod.catnip.math.Pointing;
 import net.createmod.catnip.math.VecHelper;
-import net.createmod.catnip.theme.Color;
 import net.createmod.ponder.Ponder;
 import net.createmod.ponder.api.ParticleEmitter;
 import net.createmod.ponder.api.PonderPalette;
@@ -69,7 +66,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -139,7 +136,7 @@ public class PonderSceneBuilder implements SceneBuilder {
 
 	@Override
 	public void title(String sceneId, String title) {
-		scene.sceneId = ResourceLocation.fromNamespaceAndPath(scene.getNamespace(), sceneId);
+		scene.sceneId = Identifier.fromNamespaceAndPath(scene.getNamespace(), sceneId);
 		scene.localization.registerSpecific(scene.sceneId, PonderScene.TITLE_KEY, title);
 	}
 
@@ -248,9 +245,8 @@ public class PonderSceneBuilder implements SceneBuilder {
 
 		@Override
 		public void createRedstoneParticles(BlockPos pos, int color, int amount) {
-			Vector3f rgb = new Color(color).asVectorF();
 			addInstruction(new EmitParticlesInstruction(VecHelper.getCenterOf(pos),
-				effects().particleEmitterWithinBlockSpace(new DustParticleOptions(rgb, 1), Vec3.ZERO), amount, 2));
+				effects().particleEmitterWithinBlockSpace(new DustParticleOptions(color, 1), Vec3.ZERO), amount, 2));
 		}
 
 	}
@@ -316,7 +312,7 @@ public class PonderSceneBuilder implements SceneBuilder {
 
 		@Override
 		public void showFilterSlotInput(Vec3 location, Direction side, int duration) {
-			location = location.add(Vec3.atLowerCornerOf(side.getNormal()).scale(-3 / 128f));
+			location = location.add(Vec3.atLowerCornerOf(side.getUnitVec3i()).scale(-3 / 128f));
 			Vec3 expands = VecHelper.axisAlingedPlaneOf(side).scale(11 / 128f);
 			addInstruction(new HighlightValueBoxInstruction(location, expands, duration));
 		}

@@ -10,6 +10,7 @@ import net.createmod.ponder.Ponder;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
@@ -46,10 +47,10 @@ public class ServerboundConfigPacket<T> implements ServerboundPacketPayload {
 	@Override
 	public void handle(ServerPlayer player) {
 		try {
-			if (!player.hasPermissions(2))
+			if (!player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
 				return;
 
-			ModConfigSpec spec = ConfigHelper.findModConfigSpecFor(ModConfig.Type.SERVER, modID);
+			ModConfigSpec spec = ConfigHelper.findModConfigSpecFor(ModConfig.Type.SYNCED, modID);
 			ModConfigSpec.ValueSpec valueSpec = spec.getSpec().getRaw(path);
 			ModConfigSpec.ConfigValue<T> configValue = spec.getValues().get(path);
 

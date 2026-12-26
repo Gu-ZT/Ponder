@@ -2,9 +2,8 @@ package net.createmod.ponder.foundation.ui;
 
 import java.util.Locale;
 
-import javax.annotation.Nullable;
-
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.animation.LerpedFloat;
@@ -16,7 +15,9 @@ import net.createmod.catnip.theme.Color;
 import net.createmod.ponder.foundation.PonderTag;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
@@ -95,15 +96,15 @@ public class PonderButton extends BoxWidget {
 	}
 
 	@Override
-	protected void beforeRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void beforeRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		super.beforeRender(graphics, mouseX, mouseY, partialTicks);
 
 		float flashValue = flash.getValue(partialTicks);
 		if (flashValue > .1f) {
 			float sin = 0.5f + 0.5f * Mth.sin((AnimationTickHolder.getTicks(true) + partialTicks) / 10f);
 			sin *= flashValue;
-			Color nc1 = new Color(255, 255, 255, Mth.clamp(gradientColor.getFirst().getAlpha() + 150, 0, 255));
-			Color nc2 = new Color(155, 155, 155, Mth.clamp(gradientColor.getSecond().getAlpha() + 150, 0, 255));
+			Color nc1 = new Color(255, 255, 255, Math.clamp(gradientColor.getFirst().getAlpha() + 150, 0, 255));
+			Color nc2 = new Color(155, 155, 155, Math.clamp(gradientColor.getSecond().getAlpha() + 150, 0, 255));
 			Couple<Color> newColors = Couple.create(nc1, nc2);
 			float finalSin = sin;
 			gradientColor = gradientColor.mapWithParams((color, other) -> color.mixWith(other, finalSin), newColors);
@@ -111,19 +112,18 @@ public class PonderButton extends BoxWidget {
 	}
 
 	@Override
-	public void doRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	public void doRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		super.doRender(graphics, mouseX, mouseY, partialTicks);
 
 		if (!isVisible())
 			return;
 
 		if (shortcut != null) {
-			PoseStack poseStack = graphics.pose();
-			poseStack.pushPose();
-			poseStack.translate(0, 0, z + 10);
-			graphics.drawCenteredString(Minecraft.getInstance().font, shortcut.getTranslatedKeyMessage().getString().toLowerCase(
+			Matrix3x2fStack poseStack = graphics.pose();
+			poseStack.pushMatrix();
+			graphics.centeredText(Minecraft.getInstance().font, shortcut.getTranslatedKeyMessage().getString().toLowerCase(
 				Locale.ROOT), getX() + width / 2 + 8, getY() + height - 6, UIRenderHelper.COLOR_TEXT_DARKER.getFirst().scaleAlpha(fade.getValue()).getRGB());
-			poseStack.popPose();
+			poseStack.popMatrix();
 		}
 	}
 
@@ -133,8 +133,8 @@ public class PonderButton extends BoxWidget {
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-		if (shortcut != null && shortcut.matches(keyCode, scanCode)) {
+	public boolean keyPressed(KeyEvent event) {
+		if (shortcut != null && shortcut.matches(event)) {
 			gradientColor = getColorClick();
 			startGradientAnimation(getColorForState(), 0.15);
 
@@ -142,11 +142,11 @@ public class PonderButton extends BoxWidget {
 			return true;
 		}
 
-		return super.keyPressed(keyCode, scanCode, modifiers);
+		return super.keyPressed(event);
 	}
 
 	@Override
-	protected boolean isValidClickButton(int i) {
+	protected boolean isValidClickButton(MouseButtonInfo buttonInfo) {
 		return isVisible();
 	}
 

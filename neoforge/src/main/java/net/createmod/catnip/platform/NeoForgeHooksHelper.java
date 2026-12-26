@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
@@ -26,7 +25,7 @@ public class NeoForgeHooksHelper implements ModHooksHelper {
 
 		BlockEvent.EntityPlaceEvent event = new BlockEvent.EntityPlaceEvent(snapshot, IPlacementHelper.ID, player);
 		if (NeoForge.EVENT_BUS.post(event).isCanceled()) {
-			snapshot.restore(Block.UPDATE_CLIENTS); // TODO - Checkover
+			snapshot.restore(Block.UPDATE_CLIENTS);
 			return true;
 		}
 
@@ -35,7 +34,7 @@ public class NeoForgeHooksHelper implements ModHooksHelper {
 
 	@Override
 	public ItemStack getCloneItemFromBlockstate(BlockState state, HitResult target, LevelReader level, BlockPos pos, Player player) {
-		return state.getCloneItemStack(target, level, pos, player);
+		return state.getCloneItemStack(level, pos, true);
 	}
 
 	@Override

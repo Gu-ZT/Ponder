@@ -37,7 +37,13 @@ public enum CatnipPackets implements BasePacketPayload.PacketTypeProvider {
 		return (CustomPacketPayload.Type<T>) type.type();
 	}
 
+	private static boolean registered = false;
+
 	public static void register() {
+		if (registered)
+			return;
+		registered = true;
+
 		CatnipPacketRegistry registry = new CatnipPacketRegistry(Ponder.MOD_ID, 1);
 
 		for (CatnipPackets packet : values()) {

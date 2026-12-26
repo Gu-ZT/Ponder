@@ -8,7 +8,6 @@ import it.unimi.dsi.fastutil.ints.IntList;
 public class SuperByteBufferBuilder {
 	protected final MutableTemplateMesh mesh = new MutableTemplateMesh();
 	protected final IntList shadeSwapVertices = new IntArrayList();
-
 	protected boolean currentShade;
 
 	public void prepare() {
@@ -22,7 +21,6 @@ public class SuperByteBufferBuilder {
 			shadeSwapVertices.add(mesh.vertexCount());
 			currentShade = shaded;
 		}
-
 		mesh.copyFrom(mesh.vertexCount(), data);
 	}
 

@@ -5,46 +5,42 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.neoforged.neoforge.common.ModConfigSpec.BooleanValue;
-import net.neoforged.neoforge.common.ModConfigSpec.Builder;
-import net.neoforged.neoforge.common.ModConfigSpec.ConfigValue;
-import net.neoforged.neoforge.common.ModConfigSpec.DoubleValue;
-import net.neoforged.neoforge.common.ModConfigSpec.EnumValue;
-import net.neoforged.neoforge.common.ModConfigSpec.IntValue;
 
 public abstract class ConfigBase {
-
-	@Nullable
 	public ModConfigSpec specification;
 
 	protected int depth;
-	protected List<CValue<?, ?>> allValues = new ArrayList<>();
-	protected List<ConfigBase> children = new ArrayList<>();
+	protected List<CValue<?, ?>> allValues;
+	protected List<ConfigBase> children;
 
-	public void registerAll(final Builder builder) {
-		for (CValue<?, ?> cValue : allValues)
-			cValue.register(builder);
+	public void registerAll(final ModConfigSpec.Builder builder) {
+		if (allValues != null) {
+			for (CValue<?, ?> cValue : allValues) {
+				cValue.register(builder);
+			}
+		}
 	}
 
 	public void onLoad() {
-		if (!children.isEmpty())
+		if (children != null) {
 			children.forEach(ConfigBase::onLoad);
+		}
 	}
 
 	public void onReload() {
-		if (!children.isEmpty())
+		if (children != null) {
 			children.forEach(ConfigBase::onReload);
+		}
 	}
 
 	public abstract String getName();
 
 	@FunctionalInterface
-	protected interface IValueProvider<V, T extends ConfigValue<V>>
-		extends Function<Builder, T> {
-	}
+	protected interface IValueProvider<V, T extends ModConfigSpec.ConfigValue<V>>
+		extends Function<ModConfigSpec.Builder, T> {}
 
 	protected ConfigBool b(boolean current, String name, String... comment) {
 		return new ConfigBool(name, current, comment);
@@ -81,20 +77,24 @@ public abstract class ConfigBase {
 	protected <T extends ConfigBase> T nested(int depth, Supplier<T> constructor, String... comment) {
 		T config = constructor.get();
 		new ConfigGroup(config.getName(), depth, comment);
-		new CValue<Boolean, BooleanValue>(config.getName(), builder -> {
+		new CValue<Boolean, ModConfigSpec.BooleanValue>(config.getName(), builder -> {
 			config.depth = depth;
 			config.registerAll(builder);
-			if (config.depth > depth)
+			if (config.depth > depth) {
 				builder.pop(config.depth - depth);
+			}
 			return null;
 		});
+		if (children == null) {
+			children = new ArrayList<>();
+		}
 		children.add(config);
 		return config;
 	}
 
-	public class CValue<V, T extends ConfigValue<V>> {
+	public class CValue<V, T extends ModConfigSpec.ConfigValue<V>> {
 		@Nullable
-		protected ConfigValue<V> value;
+		protected T value;
 		protected String name;
 		private final IValueProvider<V, T> provider;
 
@@ -104,36 +104,38 @@ public abstract class ConfigBase {
 				addComments(builder, comment);
 				return provider.apply(builder);
 			};
+			if (allValues == null) {
+				allValues = new ArrayList<>();
+			}
 			allValues.add(this);
 		}
 
-		public void addComments(Builder builder, String... comment) {
+		public void addComments(ModConfigSpec.Builder builder, String... comment) {
 			if (comment.length > 0) {
 				String[] comments = new String[comment.length + 1];
 				comments[0] = ".";
 				System.arraycopy(comment, 0, comments, 1, comment.length);
 				builder.comment(comments);
-			} else
+			} else {
 				builder.comment(".");
+			}
 		}
 
-		public void register(Builder builder) {
+		public void register(ModConfigSpec.Builder builder) {
 			value = provider.apply(builder);
 		}
 
 		public V get() {
-			if (value == null)
-				throw new AssertionError("Config " + getName() + " was accessed, but not registered before!");
-
+			if (value == null) {
+				throw new IllegalStateException("Config value " + name + " has not been registered yet");
+			}
 			return value.get();
 		}
 
 		public void set(V value) {
-			if (this.value == null)
-				throw new AssertionError("Config " + getName() + " was accessed, but not registered before!");
-
-			this.value.set(value);
-			this.value.save();
+			if (this.value != null) {
+				this.value.set(value);
+			}
 		}
 
 		public String getName() {
@@ -141,49 +143,41 @@ public abstract class ConfigBase {
 		}
 	}
 
-	/**
-	 * Marker for config subgroups
-	 */
-	public class ConfigGroup extends CValue<Boolean, BooleanValue> {
-
+	public class ConfigGroup extends CValue<Boolean, ModConfigSpec.BooleanValue> {
 		private final int groupDepth;
 		private final String[] comment;
 
 		public ConfigGroup(String name, int depth, String... comment) {
 			super(name, builder -> null, comment);
-			groupDepth = depth;
+			this.groupDepth = depth;
 			this.comment = comment;
 		}
 
 		@Override
-		public void register(Builder builder) {
-			if (depth > groupDepth)
+		public void register(ModConfigSpec.Builder builder) {
+			if (depth > groupDepth) {
 				builder.pop(depth - groupDepth);
+			}
 			depth = groupDepth;
 			addComments(builder, comment);
 			builder.push(getName());
 			depth++;
 		}
-
 	}
 
-	public class ConfigBool extends CValue<Boolean, BooleanValue> {
-
+	public class ConfigBool extends CValue<Boolean, ModConfigSpec.BooleanValue> {
 		public ConfigBool(String name, boolean def, String... comment) {
 			super(name, builder -> builder.define(name, def), comment);
 		}
 	}
 
-	public class ConfigEnum<T extends Enum<T>> extends CValue<T, EnumValue<T>> {
-
+	public class ConfigEnum<T extends Enum<T>> extends CValue<T, ModConfigSpec.EnumValue<T>> {
 		public ConfigEnum(String name, T defaultValue, String[] comment) {
 			super(name, builder -> builder.defineEnum(name, defaultValue), comment);
 		}
-
 	}
 
-	public class ConfigFloat extends CValue<Double, DoubleValue> {
-
+	public class ConfigFloat extends CValue<Double, ModConfigSpec.DoubleValue> {
 		public ConfigFloat(String name, float current, float min, float max, String... comment) {
 			super(name, builder -> builder.defineInRange(name, current, min, max), comment);
 		}
@@ -193,11 +187,9 @@ public abstract class ConfigBase {
 		}
 	}
 
-	public class ConfigInt extends CValue<Integer, IntValue> {
-
+	public class ConfigInt extends CValue<Integer, ModConfigSpec.IntValue> {
 		public ConfigInt(String name, int current, int min, int max, String... comment) {
 			super(name, builder -> builder.defineInRange(name, current, min, max), comment);
 		}
 	}
-
 }

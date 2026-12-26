@@ -5,17 +5,19 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
 
 import com.google.common.base.Suppliers;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.logging.LogUtils;
 
 import net.createmod.catnip.levelWrappers.SchematicLevel;
 import net.createmod.catnip.levelWrappers.WrappedClientLevel;
 import net.createmod.catnip.platform.CatnipClientServices;
-import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.ponder.api.VirtualBlockEntity;
 import net.createmod.ponder.api.element.WorldSectionElement;
 import net.createmod.ponder.api.scene.Selection;
@@ -26,29 +28,45 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public class PonderLevel extends SchematicLevel {
+public class PonderLevel extends SchematicLevel implements BlockAndTintGetter {
+
+	private static final Logger SLF4J_LOGGER = LogUtils.getLogger();
+	private static final AtomicInteger VIRTUAL_ENTITY_IDS = new AtomicInteger(1_000_000);
+
+	public static int nextEntityId() {
+		return VIRTUAL_ENTITY_IDS.getAndIncrement();
+	}
 
 	@Nullable
 	public PonderScene scene;
@@ -65,6 +83,8 @@ public class PonderLevel extends SchematicLevel {
 	@Nullable
 	Selection mask;
 	boolean currentlyTickingEntities;
+	@Nullable
+	CardinalLighting overrideLighting;
 
 	public PonderLevel(BlockPos anchor, Level original) {
 		super(anchor, original);
@@ -76,16 +96,32 @@ public class PonderLevel extends SchematicLevel {
 		renderMode = true;
 	}
 
+	@Override
+	public boolean addFreshEntity(Entity entityIn) {
+		if (entityIn.getId() == 0) {
+			entityIn.setId(nextEntityId());
+		}
+		return super.addFreshEntity(entityIn);
+	}
+
 	public void createBackup() {
 		originalBlocks.clear();
 		originalBlockEntities.clear();
+		originalEntities.clear();
 		originalBlocks.putAll(blocks);
 		blockEntities.forEach(
 			(k, v) -> originalBlockEntities.put(k, v.saveWithFullMetadata(registryAccess())));
 		entities.forEach(e -> {
-			CompoundTag tag = new CompoundTag();
-			e.save(tag);//TODO Used to use Forge's #serializeNBT, which includes Passengers
-			EntityType.create(tag, this).ifPresent(originalEntities::add);
+			try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(e.problemPath(), SLF4J_LOGGER)) {
+				TagValueOutput output = TagValueOutput.createWithContext(reporter, registryAccess());
+				e.save(output);
+				ValueInput input = TagValueInput.create(reporter, registryAccess(), output.buildResult());
+				EntityType.create(input, this, new EntitySpawnRequest(EntitySpawnReason.LOAD, true)).ifPresent(copy -> {
+					if (copy.getId() == 0)
+						copy.setId(nextEntityId());
+					originalEntities.add(copy);
+				});
+			}
 		});
 	}
 
@@ -98,14 +134,23 @@ public class PonderLevel extends SchematicLevel {
 		blocks.putAll(originalBlocks);
 		originalBlockEntities.forEach((k, v) -> {
 			BlockEntity blockEntity = BlockEntity.loadStatic(k, originalBlocks.get(k), v, registryAccess());
-			onBEAdded(blockEntity, blockEntity.getBlockPos());
-			blockEntities.put(k, blockEntity);
-			renderedBlockEntities.add(blockEntity);
+			if (blockEntity != null) {
+				onBEAdded(blockEntity, blockEntity.getBlockPos());
+				blockEntities.put(k, blockEntity);
+				renderedBlockEntities.add(blockEntity);
+			}
 		});
 		originalEntities.forEach(e -> {
-			CompoundTag tag = new CompoundTag();
-			e.save(tag);//TODO Used to use Forge's #serializeNBT, which includes Passengers
-			EntityType.create(tag, this).ifPresent(entities::add);
+			try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(e.problemPath(), SLF4J_LOGGER)) {
+				TagValueOutput output = TagValueOutput.createWithContext(reporter, registryAccess());
+				e.save(output);
+				ValueInput input = TagValueInput.create(reporter, registryAccess(), output.buildResult());
+				EntityType.create(input, this, new EntitySpawnRequest(EntitySpawnReason.LOAD, true)).ifPresent(copy -> {
+					if (copy.getId() == 0)
+						copy.setId(nextEntityId());
+					entities.add(copy);
+				});
+			}
 		});
 		particles.clearEffects();
 
@@ -141,8 +186,35 @@ public class PonderLevel extends SchematicLevel {
 	}
 
 	@Override
-	public int getBrightness(LightLayer p_226658_1_, BlockPos p_226658_2_) {
+	public int getBrightness(LightLayer lightLayer, BlockPos pos) {
 		return overrideLight == -1 ? 15 : overrideLight;
+	}
+
+	public void pushCardinalLighting(CardinalLighting lighting) {
+		this.overrideLighting = lighting;
+	}
+
+	public void popCardinalLighting() {
+		this.overrideLighting = null;
+	}
+
+	@Override
+	public CardinalLighting cardinalLighting() {
+		if (this.overrideLighting != null) {
+			return this.overrideLighting;
+		}
+		if (this.level instanceof BlockAndTintGetter tintGetter) {
+			return tintGetter.cardinalLighting();
+		}
+		return CardinalLighting.DEFAULT;
+	}
+
+	@Override
+	public int getBlockTint(BlockPos pos, ColorResolver color) {
+		if (this.level instanceof BlockAndTintGetter tintGetter) {
+			return tintGetter.getBlockTint(pos, color);
+		}
+		return 0xFFFFFFFF;
 	}
 
 	public void setMask(@Nullable Selection mask) {
@@ -163,46 +235,36 @@ public class PonderLevel extends SchematicLevel {
 	}
 
 	@Override // For particle collision
-	public BlockGetter getChunkForCollisions(int p_225522_1_, int p_225522_2_) {
+	public BlockGetter getChunkForCollisions(int chunkX, int chunkZ) {
 		return this;
 	}
 
-	public void renderEntities(PoseStack ms, SuperRenderTypeBuffer buffer, Camera ari, float pt) {
-		Vec3 Vector3d = ari.getPosition();
-		double d0 = Vector3d.x();
-		double d1 = Vector3d.y();
-		double d2 = Vector3d.z();
+	public void renderEntities(PoseStack poseStack, SubmitNodeCollector queue, Camera camera,
+							   CameraRenderState cameraRenderState, float pt) {
+		Vec3 camPos = camera.position();
+		double camX = camPos.x();
+		double camY = camPos.y();
+		double camZ = camPos.z();
 
+		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 		for (Entity entity : entities) {
+			if (entity.getId() == 0) {
+				entity.setId(nextEntityId());
+			}
 			if (entity.tickCount == 0) {
 				entity.xOld = entity.getX();
 				entity.yOld = entity.getY();
 				entity.zOld = entity.getZ();
 			}
-			renderEntity(entity, d0, d1, d2, pt, ms, buffer);
+
+			EntityRenderState state = dispatcher.extractEntity(entity, pt);
+			dispatcher.submit(state, cameraRenderState, state.x - camX, state.y - camY, state.z - camZ, poseStack, queue);
 		}
-
-		buffer.draw(RenderType.entitySolid(InventoryMenu.BLOCK_ATLAS));
-		buffer.draw(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
-		buffer.draw(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
-		buffer.draw(RenderType.entitySmoothCutout(InventoryMenu.BLOCK_ATLAS));
 	}
 
-	private void renderEntity(Entity entity, double x, double y, double z, float pt, PoseStack ms,
-							  MultiBufferSource buffer) {
-		double d0 = Mth.lerp(pt, entity.xOld, entity.getX());
-		double d1 = Mth.lerp(pt, entity.yOld, entity.getY());
-		double d2 = Mth.lerp(pt, entity.zOld, entity.getZ());
-		float f = Mth.lerp(pt, entity.yRotO, entity.getYRot());
-		EntityRenderDispatcher renderManager = Minecraft.getInstance()
-			.getEntityRenderDispatcher();
-		int light = renderManager.getRenderer(entity)
-			.getPackedLightCoords(entity, pt);
-		renderManager.render(entity, d0 - x, d1 - y, d2 - z, f, pt, ms, buffer, light);
-	}
-
-	public void renderParticles(PoseStack ms, MultiBufferSource buffer, Camera ari, float pt) {
-		particles.renderParticles(ms, buffer, ari, pt);
+	public void renderParticles(PoseStack ms, SubmitNodeCollector queue, Camera camera,
+								CameraRenderState cameraRenderState, float pt) {
+		particles.renderParticles(ms, queue, camera, cameraRenderState, pt);
 	}
 
 	public void tick() {
@@ -323,7 +385,7 @@ public class PonderLevel extends SchematicLevel {
 	}
 
 	@Override
-	public boolean hasNearbyAlivePlayer(double p_217358_1_, double p_217358_3_, double p_217358_5_, double p_217358_7_) {
+	public boolean hasNearbyAlivePlayer(double x, double y, double z, double range) {
 		return true; // always enable spawner animations
 	}
 }

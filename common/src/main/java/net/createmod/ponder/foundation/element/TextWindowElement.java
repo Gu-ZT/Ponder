@@ -3,9 +3,8 @@ package net.createmod.ponder.foundation.element;
 import java.util.List;
 import java.util.function.Supplier;
 
-import javax.annotation.Nullable;
-
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.data.Couple;
 import net.createmod.catnip.gui.element.BoxElement;
@@ -16,10 +15,10 @@ import net.createmod.ponder.foundation.PonderIndex;
 import net.createmod.ponder.foundation.PonderScene;
 import net.createmod.ponder.foundation.PonderScene.SceneTransform;
 import net.createmod.ponder.foundation.ui.PonderUI;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -87,25 +86,25 @@ public class TextWindowElement extends AnimatedOverlayElementBase {
 		}
 
 		@Override
-		public Builder sharedText(ResourceLocation key) {
+		public Builder sharedText(Identifier key) {
 			textGetter = () -> PonderIndex.getLangAccess().getShared(key);
 			return this;
 		}
 
 		@Override
-		public TextElementBuilder sharedText(ResourceLocation key, Object... params) {
+		public TextElementBuilder sharedText(Identifier key, Object... params) {
 			textGetter = () -> PonderIndex.getLangAccess().getShared(key, params);
 			return this;
 		}
 
 		@Override
 		public Builder sharedText(String key) {
-			return sharedText(ResourceLocation.fromNamespaceAndPath(scene.getNamespace(), key));
+			return sharedText(Identifier.fromNamespaceAndPath(scene.getNamespace(), key));
 		}
 
 		@Override
 		public TextElementBuilder sharedText(String key, Object... params) {
-			return sharedText(ResourceLocation.fromNamespaceAndPath(scene.getNamespace(), key), params);
+			return sharedText(Identifier.fromNamespaceAndPath(scene.getNamespace(), key), params);
 		}
 
 		@Override
@@ -123,7 +122,7 @@ public class TextWindowElement extends AnimatedOverlayElementBase {
 	}
 
 	@Override
-	public void render(PonderScene scene, PonderUI screen, GuiGraphics graphics, float partialTicks, float fade) {
+	public void render(PonderScene scene, PonderUI screen, GuiGraphicsExtractor graphics, float partialTicks, float fade) {
 		if (bakedText == null)
 			bakedText = textGetter.get();
 
@@ -157,11 +156,11 @@ public class TextWindowElement extends AnimatedOverlayElementBase {
 				.width(line));
 
 		int boxHeight = screen.getFontRenderer()
-			.wordWrapHeight(bakedText, boxWidth);
+			.wordWrapHeight(FormattedText.of(bakedText), boxWidth);
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(0, pY, 400);
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
+		poseStack.translate(0, pY);
 
 		new BoxElement()
 			.withBackground(PonderUI.BACKGROUND_FLAT)
@@ -174,20 +173,19 @@ public class TextWindowElement extends AnimatedOverlayElementBase {
 		Color c1 = new Color(0xff_494949);
 		Color c2 = new Color(0xff_393939);
 		if (vec != null) {
-			poseStack.pushPose();
-			poseStack.translate(sceneToScreen.x, 0, 0);
+			poseStack.pushMatrix();
+			poseStack.translate(sceneToScreen.x, 0);
 			double lineTarget = (targetX - sceneToScreen.x) * fade;
-			poseStack.scale((float) lineTarget, 1, 1);
-			graphics.fillGradient(0, 0, 1, 1, -100, brighter.getRGB(), brighter.getRGB());
-			graphics.fillGradient(0, 1, 1, 2, -100, c1.getRGB(), c2.getRGB());
-			poseStack.popPose();
+			poseStack.scale((float) lineTarget, 1);
+			graphics.fillGradient(0, 0, 1, 1, brighter.getRGB(), brighter.getRGB());
+			graphics.fillGradient(0, 1, 1, 2, c1.getRGB(), c2.getRGB());
+			poseStack.popMatrix();
 		}
 
-		poseStack.translate(0, 0, 400);
 		for (int i = 0; i < lines.size(); i++) {
-			graphics.drawString(screen.getFontRenderer(), lines.get(i).getString(), (int) (targetX - 10), 3 + 9 * i, brighter.scaleAlphaForText(fade).getRGB(), false);
+			graphics.text(screen.getFontRenderer(), lines.get(i).getString(Integer.MAX_VALUE), (int) (targetX - 10), 3 + 9 * i, brighter.scaleAlphaForText(fade).getRGB(), false);
 		}
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
 	public PonderPalette getPalette() {

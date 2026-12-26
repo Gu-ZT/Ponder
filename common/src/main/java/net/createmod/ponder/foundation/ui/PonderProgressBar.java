@@ -1,6 +1,6 @@
 package net.createmod.ponder.foundation.ui;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
 
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.data.Couple;
@@ -12,7 +12,8 @@ import net.createmod.ponder.foundation.PonderScene;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 
@@ -35,6 +36,7 @@ public class PonderProgressBar extends AbstractSimiWidget {
 			.startWithValue(0);
 	}
 
+	@Override
 	public void tick() {
 		progress.chase(ponder.getActiveScene()
 			.getSceneProgress(), .5f, LerpedFloat.Chaser.EXP);
@@ -42,7 +44,7 @@ public class PonderProgressBar extends AbstractSimiWidget {
 	}
 
 	@Override
-	protected boolean clicked(double mouseX, double mouseY) {
+	public boolean isMouseOver(double mouseX, double mouseY) {
 		return this.active && this.visible && ponder.getActiveScene().getKeyframeCount() > 0
 			&& mouseX >= (double) this.getX() && mouseX < (double) (this.getX() + this.width + 4) && mouseY >= (double) this.getY() - 3
 			&& mouseY < (double) (this.getY() + this.height + 20);
@@ -54,10 +56,10 @@ public class PonderProgressBar extends AbstractSimiWidget {
 	}
 
 	@Override
-	public void onClick(double mouseX, double mouseY) {
+	public void onClick(MouseButtonEvent event, boolean doubleClick) {
 		PonderScene activeScene = ponder.getActiveScene();
 
-		int keyframeIndex = getHoveredKeyframeIndex(activeScene, mouseX);
+		int keyframeIndex = getHoveredKeyframeIndex(activeScene, event.x());
 
 		if (keyframeIndex == -1)
 			ponder.seekToTime(0);
@@ -71,7 +73,7 @@ public class PonderProgressBar extends AbstractSimiWidget {
 		int totalTime = activeScene.getTotalTime();
 		int clickedAtTime = (int) ((mouseX - getX()) / ((double) width + 4) * totalTime);
 
-		{
+		if (activeScene.getKeyframeCount() > 0) {
 			int lastKeyframeTime = activeScene.getKeyframeTime(activeScene.getKeyframeCount() - 1);
 
 			int diffToEnd = totalTime - clickedAtTime;
@@ -97,10 +99,10 @@ public class PonderProgressBar extends AbstractSimiWidget {
 	}
 
 	@Override
-	public void doRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		PoseStack poseStack = graphics.pose();
+	public void doRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+		Matrix3x2fStack poseStack = graphics.pose();
 
-		isHovered = clicked(mouseX, mouseY);
+		isHovered = isMouseOver(mouseX, mouseY);
 
 		new BoxElement()
 			.withBackground(PonderUI.BACKGROUND_FLAT)
@@ -109,23 +111,23 @@ public class PonderProgressBar extends AbstractSimiWidget {
 			.withBounds(width, height)
 			.render(graphics);
 
-		poseStack.pushPose();
-		poseStack.translate(getX() - 2, getY() - 2, 100);
+		poseStack.pushMatrix();
+		poseStack.translate(getX() - 2, getY() - 2);
 
-		poseStack.pushPose();
-		poseStack.scale((width + 4) * progress.getValue(partialTicks), 1, 1);
+		poseStack.pushMatrix();
+		poseStack.scale((width + 4) * progress.getValue(partialTicks), 1);
 		Color c1 = BAR_COLORS.getFirst();
 		Color c2 = BAR_COLORS.getSecond();
-		UIRenderHelper.drawGradientRect(poseStack.last().pose(), 310, 0f, 1f, 1f, 3f, c1, c1);
-		UIRenderHelper.drawGradientRect(poseStack.last().pose(), 310, 0f, 3f, 1f, 4f, c2, c2);
-		poseStack.popPose();
+		UIRenderHelper.drawGradientRect(graphics, 0f, 1f, 1f, 3f, c1, c1);
+		UIRenderHelper.drawGradientRect(graphics, 0f, 3f, 1f, 4f, c2, c2);
+		poseStack.popMatrix();
 
 		renderKeyframes(graphics, mouseX, partialTicks);
 
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
-	private void renderKeyframes(GuiGraphics graphics, int mouseX, float partialTicks) {
+	private void renderKeyframes(GuiGraphicsExtractor graphics, int mouseX, float partialTicks) {
 		PonderScene activeScene = ponder.getActiveScene();
 
 		Couple<Color> hover = PonderUI.COLOR_HOVER.map(c -> c.setAlpha(0xe0));
@@ -152,17 +154,13 @@ public class PonderProgressBar extends AbstractSimiWidget {
 			int height = selected ? 8 : 4;
 
 			drawKeyframe(graphics, activeScene, selected, keyframeTime, keyframePos, colors.getFirst(), colors.getSecond(), height);
-
 		}
 	}
 
-	private void drawKeyframe(GuiGraphics graphics, PonderScene activeScene, boolean selected, int keyframeTime, int keyframePos, Color startColor, Color endColor, int height) {
-		PoseStack poseStack = graphics.pose();
+	private void drawKeyframe(GuiGraphicsExtractor graphics, PonderScene activeScene, boolean selected, int keyframeTime, int keyframePos, Color startColor, Color endColor, int height) {
 		if (selected) {
 			Font font = Minecraft.getInstance().font;
-			UIRenderHelper.drawGradientRect(poseStack.last().pose(), 320, ((float) keyframePos), 9f, keyframePos + 2f, 9f + height, endColor, startColor);
-			poseStack.pushPose();
-			poseStack.translate(0, 0, 320);
+			UIRenderHelper.drawGradientRect(graphics, (float) keyframePos, 9f, keyframePos + 2f, 9f + height, endColor, startColor);
 			String text;
 			int offset;
 			if (activeScene.getCurrentTime() < keyframeTime) {
@@ -172,16 +170,14 @@ public class PonderProgressBar extends AbstractSimiWidget {
 				text = "<";
 				offset = 4;
 			}
-			graphics.drawString(font, Component.literal(text)
+			graphics.text(font, Component.literal(text)
 				.withStyle(ChatFormatting.BOLD), keyframePos + offset, 10, endColor.getRGB(), false);
-			poseStack.popPose();
 		}
 
-		UIRenderHelper.drawGradientRect(poseStack.last().pose(), 320, ((float) keyframePos), 0f, keyframePos + 2f, 1f + height, startColor, endColor);
+		UIRenderHelper.drawGradientRect(graphics, (float) keyframePos, 0f, keyframePos + 2f, 1f + height, startColor, endColor);
 	}
 
 	@Override
 	public void playDownSound(SoundManager handler) {
-
 	}
 }

@@ -1,15 +1,24 @@
 package net.createmod.catnip.render;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-
-import net.minecraft.resources.ResourceLocation;
+import net.createmod.catnip.gui.UIRenderHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
 
 public interface BindableTexture {
+	Identifier getLocation();
 
-	default void bind() {
-		RenderSystem.setShaderTexture(0, getLocation());
+	default Identifier getId() {
+		return getLocation();
 	}
 
-	ResourceLocation getLocation();
-
+	default TextureSetup bind() {
+		Identifier loc = getLocation();
+		UIRenderHelper.setLastBoundTexture(loc);
+		TextureManager manager = Minecraft.getInstance().getTextureManager();
+		TextureHandle texture = manager.getTexture(loc);
+		return TextureSetup.singleTexture(texture.textureView(), texture.sampler());
+	}
 }

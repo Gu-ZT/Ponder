@@ -2,6 +2,8 @@ package net.createmod.catnip.levelWrappers;
 
 import java.util.function.BiFunction;
 
+import org.jspecify.annotations.Nullable;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.LevelAccessor;
@@ -10,7 +12,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 
 public class RayTraceLevel implements BlockGetter {
-
 	private final LevelAccessor template;
 	private final BiFunction<BlockPos, BlockState, BlockState> stateGetter;
 
@@ -20,7 +21,7 @@ public class RayTraceLevel implements BlockGetter {
 	}
 
 	@Override
-	public BlockEntity getBlockEntity(BlockPos pos) {
+	public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
 		return template.getBlockEntity(pos);
 	}
 
@@ -40,8 +41,7 @@ public class RayTraceLevel implements BlockGetter {
 	}
 
 	@Override
-	public int getMinBuildHeight() {
-		return template.getMinBuildHeight();
+	public int getMinY() {
+		return template.getMinY();
 	}
-
 }

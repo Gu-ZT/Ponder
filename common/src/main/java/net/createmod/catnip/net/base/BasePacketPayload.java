@@ -1,20 +1,16 @@
 package net.createmod.catnip.net.base;
 
-import org.jetbrains.annotations.ApiStatus;
-import org.jetbrains.annotations.NotNull;
-
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-public sealed interface BasePacketPayload extends CustomPacketPayload permits ClientboundPacketPayload, ServerboundPacketPayload {
+public interface BasePacketPayload extends CustomPacketPayload {
 	PacketTypeProvider getTypeProvider();
 
 	@Override
-	@ApiStatus.NonExtendable
-	default @NotNull Type<? extends CustomPacketPayload> type() {
-		return this.getTypeProvider().getType();
+	default CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
+		return getTypeProvider().getType();
 	}
 
 	interface PacketTypeProvider {
-		<T extends CustomPacketPayload> Type<T> getType();
+		<T extends CustomPacketPayload> CustomPacketPayload.Type<T> getType();
 	}
 }

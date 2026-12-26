@@ -35,7 +35,7 @@ public record ClientboundConfigPacket(String path, String value) implements Clie
 		try {
 			path = ConfigHelper.ConfigPath.parse(this.path);
 		} catch (IllegalArgumentException e) {
-			player.displayClientMessage(Ponder.lang().text(e.getMessage()).component(), false);
+			player.sendSystemMessage(Ponder.lang().text(e.getMessage()).component());
 			return;
 		}
 
@@ -46,11 +46,11 @@ public record ClientboundConfigPacket(String path, String value) implements Clie
 
 		try {
 			ConfigHelper.setConfigValue(path, value);
-			player.displayClientMessage(Component.literal("Great Success!"), false);
+			player.sendSystemMessage(Component.literal("Great Success!"));
 		} catch (ConfigHelper.InvalidValueException e) {
-			player.displayClientMessage(Component.literal("Config could not be set the the specified value!"), false);
+			player.sendSystemMessage(Component.literal("Config could not be set the the specified value!"));
 		} catch (Exception e) {
-			player.displayClientMessage(Component.literal("Something went wrong while trying to set config value. Check the client logs for more information"), false);
+			player.sendSystemMessage(Component.literal("Something went wrong while trying to set config value. Check the client logs for more information"));
 			Ponder.LOGGER.warn("Exception during client-side config value set:", e);
 		}
 

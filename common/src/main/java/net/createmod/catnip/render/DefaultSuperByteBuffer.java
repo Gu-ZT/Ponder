@@ -3,16 +3,15 @@ package net.createmod.catnip.render;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-import javax.annotation.Nullable;
-
 import org.joml.Matrix3f;
 import org.joml.Matrix3fc;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionfc;
-import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -20,13 +19,11 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.BlockAndTintGetter;
-import net.minecraft.world.level.Level;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.level.BlockAndLightGetter;
 
-@SuppressWarnings("unchecked")
 @Deprecated(forRemoval = true)
 public class DefaultSuperByteBuffer implements SuperByteBuffer {
 
@@ -52,35 +49,34 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 	// Vertex Lighting
 	protected boolean useWorldLight;
 	@Nullable
+	protected BlockAndLightGetter levelWithLight;
+	@Nullable
 	protected Matrix4f lightTransform;
 	protected boolean hasCustomLight;
 	protected int packedLightCoordinates;
 	protected boolean hybridLight;
-
-	// Vertex Normals
-	protected boolean fullNormalTransform;
 
 	// Temporary
 	protected static final Long2IntMap WORLD_LIGHT_CACHE = new Long2IntOpenHashMap();
 
 	private final ShiftOutput shiftOutput = new ShiftOutput();
 
-
 	public DefaultSuperByteBuffer(MeshData data) {
 		ByteBuffer rendered = data.vertexBuffer();
 		MeshData.DrawState drawState = data.drawState();
 
-		// Vanilla issue, endianness does not carry over into sliced buffers - fixed by forge only
 		rendered.order(ByteOrder.nativeOrder());
 
-		drawState.format().getVertexSize();
-		formatSize = drawState.format().getVertexSize();
+		formatSize = DefaultVertexFormat.BLOCK.getVertexSize();
 		int size = drawState.vertexCount() * formatSize;
 
 		template = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder());
 		template.order(rendered.order());
-		template.limit(rendered.limit());
-		template.put(rendered);
+		template.limit(Math.min(size, rendered.limit()));
+		ByteBuffer slice = rendered.slice().order(rendered.order());
+		slice.limit(template.limit());
+		template.put(slice);
+		template.flip();
 
 		transforms = new PoseStack();
 		transforms.pushPose();
@@ -95,50 +91,32 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 		Matrix4f localTransforms = transforms.last().pose();
 		modelMatrix.mul(localTransforms);
 
-		Matrix3f normalMatrix;
-		if (fullNormalTransform) {
-			normalMatrix = new Matrix3f(ms.last().normal());
-			normalMatrix.mul(transforms.last().normal());
-		} else {
-			normalMatrix = new Matrix3f(transforms.last().normal());
-		}
-
 		for (int i = 0; i < vertexCount(); i++) {
 			float x = getX(i);
 			float y = getY(i);
 			float z = getZ(i);
 
-			float normalX = getNX(i);
-			float normalY = getNY(i);
-			float normalZ = getNZ(i);
-
 			Vector4f pos = new Vector4f(x, y, z, 1F);
-			Vector3f normal = new Vector3f(normalX, normalY, normalZ);
 			Vector4f lightPos = new Vector4f(x, y, z, 1F);
 			pos.mul(modelMatrix);
-			normal.mul(normalMatrix);
 			lightPos.mul(localTransforms);
 
 			consumer.addVertex(pos.x(), pos.y(), pos.z());
 
-			byte r, g, b, a;
+			int cr, cg, cb, ca;
 			if (shouldColor) {
-				r = (byte) this.r;
-				g = (byte) this.g;
-				b = (byte) this.b;
-				a = (byte) this.a;
+				cr = this.r;
+				cg = this.g;
+				cb = this.b;
+				ca = this.a;
 			} else {
-				r = getR(i);
-				g = getG(i);
-				b = getB(i);
-				a = getA(i);
+				cr = getR(i) & 0xFF;
+				cg = getG(i) & 0xFF;
+				cb = getB(i) & 0xFF;
+				ca = getA(i) & 0xFF;
 			}
-			if (disableDiffuse) {
-				consumer.setColor(r, g, b, a);
-			} else {
-				// missing flywheel's diffuse calc stuff
-				consumer.setColor(r, g, b, a);
-			}
+			consumer.setColor(cr, cg, cb, ca);
+
 			float u = getU(i);
 			float v = getV(i);
 
@@ -158,7 +136,8 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 					lightPos.mul(lightTransform);
 				}
 
-				light = getLight(Minecraft.getInstance().level, lightPos);
+				BlockAndLightGetter lightLevel = levelWithLight != null ? levelWithLight : Minecraft.getInstance().level;
+				light = lightLevel != null ? getLight(lightLevel, lightPos) : getLight(i);
 				if (hasCustomLight) {
 					light = SuperByteBuffer.maxLight(light, packedLightCoordinates);
 				}
@@ -174,16 +153,17 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 				consumer.setLight(light);
 			}
 
-			consumer.setNormal(normal.x(), normal.y(), normal.z());
+			if (hasOverlay) {
+				consumer.setOverlay(overlay);
+			}
 		}
 
 		reset();
-
 	}
 
 	@Override
 	public DefaultSuperByteBuffer reset() {
-		while (!transforms.clear())
+		while (!transforms.isEmpty())
 			transforms.popPose();
 
 		transforms.pushPose();
@@ -198,11 +178,11 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 		hasOverlay = false;
 		overlay = OverlayTexture.NO_OVERLAY;
 		useWorldLight = false;
+		levelWithLight = null;
 		lightTransform = null;
 		hasCustomLight = false;
 		packedLightCoordinates = 0;
 		hybridLight = false;
-		fullNormalTransform = false;
 
 		WORLD_LIGHT_CACHE.clear();
 
@@ -226,15 +206,8 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 	}
 
 	@Override
-	public DefaultSuperByteBuffer translate(double x, double y, double z) {
-		transforms.translate(x, y, z);
-		return this;
-	}
-
-	@Override
 	public DefaultSuperByteBuffer scale(float factorX, float factorY, float factorZ) {
 		transforms.scale(factorX, factorY, factorZ);
-
 		return this;
 	}
 
@@ -263,13 +236,18 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 	}
 
 	@Override
-	public DefaultSuperByteBuffer transform(PoseStack ms) {
-		transforms.last()
-			.pose()
-			.mul(ms.last().pose());
-		transforms.last()
-			.normal()
-			.mul(ms.last().normal());
+	public DefaultSuperByteBuffer rotate(Quaternionfc quaternion) {
+		PoseStack.Pose pose = transforms.last();
+		pose.pose().rotate(quaternion);
+		pose.normal().rotate(quaternion);
+		return this;
+	}
+
+	@Override
+	public DefaultSuperByteBuffer rotateAround(Quaternionfc quaternion, float x, float y, float z) {
+		PoseStack.Pose pose = transforms.last();
+		pose.pose().rotateAround(quaternion, x, y, z);
+		pose.normal().rotate(quaternion);
 		return this;
 	}
 
@@ -294,6 +272,11 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 	}
 
 	@Override
+	public DefaultSuperByteBuffer color(float r, float g, float b, float a) {
+		return color((int) (r * 255.0f), (int) (g * 255.0f), (int) (b * 255.0f), (int) (a * 255.0f));
+	}
+
+	@Override
 	public DefaultSuperByteBuffer disableDiffuse() {
 		disableDiffuse = true;
 		return this;
@@ -308,14 +291,8 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 	@Override
 	public DefaultSuperByteBuffer shiftUVScrolling(SpriteShiftEntry entry, float scrollU, float scrollV) {
 		spriteShiftFunc = (u, v, output) -> {
-			float targetU = u - entry.getOriginal()
-				.getU0() + entry.getTarget()
-				.getU0()
-				+ scrollU;
-			float targetV = v - entry.getOriginal()
-				.getV0() + entry.getTarget()
-				.getV0()
-				+ scrollV;
+			float targetU = u - entry.getOriginal().getU0() + entry.getTarget().getU0() + scrollU;
+			float targetV = v - entry.getOriginal().getV0() + entry.getTarget().getV0() + scrollV;
 			output.accept(targetU, targetV);
 		};
 		return this;
@@ -341,12 +318,17 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 	}
 
 	@Override
-	public DefaultSuperByteBuffer useLevelLight(BlockAndTintGetter level) {
+	public DefaultSuperByteBuffer useLevelLight(BlockAndLightGetter level) {
+		useWorldLight = true;
+		levelWithLight = level;
 		return this;
 	}
 
 	@Override
-	public DefaultSuperByteBuffer useLevelLight(BlockAndTintGetter level, Matrix4f lightTransform) {
+	public DefaultSuperByteBuffer useLevelLight(BlockAndLightGetter level, Matrix4f lightTransform) {
+		useWorldLight = true;
+		levelWithLight = level;
+		this.lightTransform = lightTransform;
 		return this;
 	}
 
@@ -356,8 +338,6 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 		this.packedLightCoordinates = packedLight;
 		return this;
 	}
-
-	//
 
 	protected int vertexCount() {
 		return template.limit() / formatSize;
@@ -407,25 +387,8 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 		return template.getInt(getBufferPosition(index) + 24);
 	}
 
-	protected byte getNX(int index) {
-		return template.get(getBufferPosition(index) + 28);
-	}
-
-	protected byte getNY(int index) {
-		return template.get(getBufferPosition(index) + 29);
-	}
-
-	protected byte getNZ(int index) {
-		return template.get(getBufferPosition(index) + 30);
-	}
-
-	private static int getLight(Level world, Vector4f lightPos) {
+	private static int getLight(BlockAndLightGetter world, Vector4f lightPos) {
 		BlockPos pos = BlockPos.containing(lightPos.x(), lightPos.y(), lightPos.z());
-		return WORLD_LIGHT_CACHE.computeIfAbsent(pos.asLong(), $ -> LevelRenderer.getLightColor(world, pos));
-	}
-
-	@Override
-	public SuperByteBuffer rotate(Quaternionfc quaternionfc) {
-		return null;
+		return WORLD_LIGHT_CACHE.computeIfAbsent(pos.asLong(), $ -> LightCoordsUtil.getLightCoords(world, pos));
 	}
 }

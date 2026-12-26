@@ -1,20 +1,23 @@
 package net.createmod.ponder.foundation.element;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
 import net.createmod.catnip.animation.LerpedFloat;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.ponder.api.element.MinecartElement;
 import net.createmod.ponder.api.level.PonderLevel;
 import net.createmod.ponder.foundation.PonderScene;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.phys.Vec3;
 
 public class MinecartElementImpl extends AnimatedSceneElementBase implements MinecartElement {
@@ -37,21 +40,26 @@ public class MinecartElementImpl extends AnimatedSceneElementBase implements Min
 	@Override
 	public void reset(PonderScene scene) {
 		super.reset(scene);
-		entity.setPosRaw(0, 0, 0);
-		entity.xo = 0;
-		entity.yo = 0;
-		entity.zo = 0;
-		entity.xOld = 0;
-		entity.yOld = 0;
-		entity.zOld = 0;
+		if (entity != null) {
+			entity.setPosRaw(0, 0, 0);
+			entity.xo = 0;
+			entity.yo = 0;
+			entity.zo = 0;
+			entity.xOld = 0;
+			entity.yOld = 0;
+			entity.zOld = 0;
+		}
 		rotation.startWithValue(initialRotation);
 	}
 
 	@Override
 	public void tick(PonderScene scene) {
 		super.tick(scene);
-		if (entity == null)
+		if (entity == null) {
 			entity = constructor.create(scene.getWorld(), 0, 0, 0);
+			if (entity.getId() == 0)
+				entity.setId(PonderLevel.nextEntityId());
+		}
 
 		entity.tickCount++;
 		entity.setOnGround(true);
@@ -96,21 +104,25 @@ public class MinecartElementImpl extends AnimatedSceneElementBase implements Min
 	}
 
 	@Override
-	public void renderLast(PonderLevel world, MultiBufferSource buffer, GuiGraphics graphics, float fade, float pt) {
-		PoseStack poseStack = graphics.pose();
-		EntityRenderDispatcher entityrenderermanager = Minecraft.getInstance()
-			.getEntityRenderDispatcher();
-		if (entity == null)
+	protected void renderLast(PonderLevel world, SuperRenderTypeBuffer buffer, SubmitNodeCollector queue,
+							  Camera camera, CameraRenderState cameraRenderState, PoseStack poseStack,
+							  float fade, float pt) {
+		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+		if (entity == null) {
 			entity = constructor.create(world, 0, 0, 0);
+			if (entity.getId() == 0)
+				entity.setId(PonderLevel.nextEntityId());
+		}
 
 		poseStack.pushPose();
 		poseStack.translate(location.x, location.y, location.z);
 		poseStack.translate(Mth.lerp(pt, entity.xo, entity.getX()),
 			Mth.lerp(pt, entity.yo, entity.getY()), Mth.lerp(pt, entity.zo, entity.getZ()));
 
-		poseStack.mulPose(Axis.YP.rotationDegrees(rotation.getValue(pt)));
+		poseStack.rotateDegrees(Axis.YP, rotation.getValue(pt));
 
-		entityrenderermanager.render(entity, 0, 0, 0, 0, pt, poseStack, buffer, lightCoordsFromFade(fade));
+		EntityRenderState state = dispatcher.extractEntity(entity, pt);
+		dispatcher.submit(state, cameraRenderState, 0, 0, 0, poseStack, queue);
 		poseStack.popPose();
 	}
 

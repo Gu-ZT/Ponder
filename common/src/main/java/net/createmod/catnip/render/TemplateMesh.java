@@ -1,7 +1,9 @@
 package net.createmod.catnip.render;
 
+import net.minecraft.util.ARGB;
+
 public class TemplateMesh {
-	public static final int INT_STRIDE = 9;
+	public static final int INT_STRIDE = 7;
 	public static final int BYTE_STRIDE = INT_STRIDE * Integer.BYTES;
 
 	public static final int X_OFFSET = 0;
@@ -10,9 +12,7 @@ public class TemplateMesh {
 	public static final int COLOR_OFFSET = 3;
 	public static final int U_OFFSET = 4;
 	public static final int V_OFFSET = 5;
-	public static final int OVERLAY_OFFSET = 6;
-	public static final int LIGHT_OFFSET = 7;
-	public static final int NORMAL_OFFSET = 8;
+	public static final int LIGHT_OFFSET = 6;
 
 	protected int[] data;
 	protected int vertexCount;
@@ -21,13 +21,12 @@ public class TemplateMesh {
 		if (data.length % INT_STRIDE != 0) {
 			throw new IllegalArgumentException("Received invalid vertex data");
 		}
-
 		this.data = data;
-		vertexCount = data.length / INT_STRIDE;
+		this.vertexCount = data.length / INT_STRIDE;
 	}
 
 	public TemplateMesh(int vertexCount) {
-		data = new int[vertexCount * INT_STRIDE];
+		this.data = new int[vertexCount * INT_STRIDE];
 		this.vertexCount = vertexCount;
 	}
 
@@ -43,9 +42,14 @@ public class TemplateMesh {
 		return Float.intBitsToFloat(data[index * INT_STRIDE + Z_OFFSET]);
 	}
 
-	// 0xAABBGGRR
 	public int color(int index) {
-		return data[index * INT_STRIDE + COLOR_OFFSET];
+		int abgr = data[index * INT_STRIDE + COLOR_OFFSET];
+		return ARGB.color(
+			ARGB.alpha(abgr),
+			ARGB.blue(abgr),
+			ARGB.green(abgr),
+			ARGB.red(abgr)
+		);
 	}
 
 	public float u(int index) {
@@ -56,16 +60,8 @@ public class TemplateMesh {
 		return Float.intBitsToFloat(data[index * INT_STRIDE + V_OFFSET]);
 	}
 
-	public int overlay(int index) {
-		return data[index * INT_STRIDE + OVERLAY_OFFSET];
-	}
-
 	public int light(int index) {
 		return data[index * INT_STRIDE + LIGHT_OFFSET];
-	}
-
-	public int normal(int index) {
-		return data[index * INT_STRIDE + NORMAL_OFFSET];
 	}
 
 	public int vertexCount() {

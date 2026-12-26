@@ -1,10 +1,8 @@
 package net.createmod.ponder.enums;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-
 import net.createmod.catnip.render.BindableTexture;
 import net.createmod.ponder.Ponder;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public enum PonderSpecialTextures implements BindableTexture {
 
@@ -13,19 +11,14 @@ public enum PonderSpecialTextures implements BindableTexture {
 	;
 
 	public static final String ASSET_PATH = "textures/special/";
-	private final ResourceLocation location;
+	private final Identifier location;
 
 	PonderSpecialTextures(String filename) {
 		location = Ponder.asResource(ASSET_PATH + filename);
 	}
 
 	@Override
-	public void bind() {
-		RenderSystem.setShaderTexture(0, location);
-	}
-
-	@Override
-	public ResourceLocation getLocation() {
+	public Identifier getLocation() {
 		return location;
 	}
 

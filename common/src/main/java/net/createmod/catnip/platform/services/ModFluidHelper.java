@@ -1,14 +1,12 @@
 package net.createmod.catnip.platform.services;
 
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.annotations.ClientOnly;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.material.FluidState;
 
 public interface ModFluidHelper<R> {
@@ -27,7 +25,7 @@ public interface ModFluidHelper<R> {
 		if (texture != null)
 			return texture;
 
-		return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MissingTextureAtlasSprite.getLocation());
+		return Minecraft.getInstance().getModelManager().getMissingModels().block().particleMaterial().sprite();
 	}
 
 	boolean isLighterThanAir(R fluid);

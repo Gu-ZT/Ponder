@@ -6,7 +6,7 @@ import net.createmod.ponder.api.registration.MultiSceneBuilder;
 import net.createmod.ponder.api.registration.PonderSceneRegistrationHelper;
 import net.createmod.ponder.api.registration.StoryBoardEntry;
 import net.createmod.ponder.api.scene.PonderStoryBoard;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class GenericMultiSceneBuilder<T> implements MultiSceneBuilder {
 
@@ -19,21 +19,21 @@ public class GenericMultiSceneBuilder<T> implements MultiSceneBuilder {
 	}
 
 	@Override
-	public MultiSceneBuilder addStoryBoard(ResourceLocation schematicLocation,
+	public MultiSceneBuilder addStoryBoard(Identifier schematicLocation,
 										   PonderStoryBoard storyBoard) {
 		return addStoryBoard(schematicLocation, storyBoard, $ -> {
 		});
 	}
 
 	@Override
-	public MultiSceneBuilder addStoryBoard(ResourceLocation schematicLocation,
+	public MultiSceneBuilder addStoryBoard(Identifier schematicLocation,
 										   PonderStoryBoard storyBoard,
-										   ResourceLocation... tags) {
+										   Identifier... tags) {
 		return addStoryBoard(schematicLocation, storyBoard, sb -> sb.highlightTags(tags));
 	}
 
 	@Override
-	public MultiSceneBuilder addStoryBoard(ResourceLocation schematicLocation,
+	public MultiSceneBuilder addStoryBoard(Identifier schematicLocation,
 										   PonderStoryBoard storyBoard,
 										   Consumer<StoryBoardEntry> extras) {
 		components.forEach(c -> extras.accept(helper.addStoryBoard(c, schematicLocation, storyBoard)));
@@ -47,7 +47,7 @@ public class GenericMultiSceneBuilder<T> implements MultiSceneBuilder {
 
 	@Override
 	public MultiSceneBuilder addStoryBoard(String schematicPath, PonderStoryBoard storyBoard,
-										   ResourceLocation... tags) {
+										   Identifier... tags) {
 		return addStoryBoard(helper.asLocation(schematicPath), storyBoard, tags);
 	}
 

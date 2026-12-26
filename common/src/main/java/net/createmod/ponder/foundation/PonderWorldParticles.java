@@ -1,35 +1,47 @@
 package net.createmod.ponder.foundation;
 
-import java.util.Collection;
-import java.util.Iterator;
+import java.util.ArrayDeque;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Queue;
 
-import org.joml.Matrix4fStack;
+import org.joml.Matrix4f;
 
-import com.google.common.collect.EvictingQueue;
-import com.google.common.collect.Maps;
-import com.google.common.collect.Queues;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
 
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.createmod.ponder.api.level.PonderLevel;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.particle.ElderGuardianParticleGroup;
+import net.minecraft.client.particle.ItemPickupParticleGroup;
+import net.minecraft.client.particle.NoRenderParticleGroup;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.particle.ParticleGroup;
 import net.minecraft.client.particle.ParticleRenderType;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.particle.QuadParticleGroup;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.state.level.ParticlesRenderState;
+import net.minecraft.core.particles.ParticleLimit;
 
 public class PonderWorldParticles {
 
-	private final Map<ParticleRenderType, Queue<Particle>> byType = Maps.newIdentityHashMap();
-	private final Queue<Particle> queue = Queues.newArrayDeque();
+	private static final List<ParticleRenderType> RENDER_ORDER = List.of(
+		ParticleRenderType.SINGLE_QUADS,
+		ParticleRenderType.ITEM_PICKUP,
+		ParticleRenderType.ELDER_GUARDIANS
+	);
+
+	private final ParticlesRenderState particlesRenderState = new ParticlesRenderState();
+	private final Map<ParticleRenderType, ParticleGroup<?>> particles = new IdentityHashMap<>();
+	private final Queue<Particle> particlesToAdd = new ArrayDeque<>();
+	private final Object2IntOpenHashMap<ParticleLimit> trackedParticleCounts = new Object2IntOpenHashMap<>();
+	private final ParticleEngine particleEngine = Minecraft.getInstance().particleEngine;
 
 	PonderLevel world;
 
@@ -37,76 +49,94 @@ public class PonderWorldParticles {
 		this.world = world;
 	}
 
-	public void addParticle(Particle p) {
-		this.queue.add(p);
+	public void addParticle(Particle effect) {
+		Optional<ParticleLimit> optional = effect.getParticleLimit();
+		if (optional.isPresent()) {
+			if (this.hasSpaceInParticleLimit(optional.get())) {
+				this.particlesToAdd.add(effect);
+				this.updateCount(optional.get(), 1);
+			}
+		} else {
+			this.particlesToAdd.add(effect);
+		}
 	}
 
 	public void tick() {
-		this.byType.forEach((p_228347_1_, p_228347_2_) -> this.tickParticleList(p_228347_2_));
+		this.particles.forEach((renderType, particleGroup) -> particleGroup.tickParticles());
 
 		Particle particle;
-		if (queue.isEmpty())
-			return;
-		while ((particle = this.queue.poll()) != null)
-			this.byType.computeIfAbsent(particle.getRenderType(), $ -> EvictingQueue.create(16384))
-				.add(particle);
-	}
-
-	private void tickParticleList(Collection<Particle> p_187240_1_) {
-		if (p_187240_1_.isEmpty())
-			return;
-
-		Iterator<Particle> iterator = p_187240_1_.iterator();
-		while (iterator.hasNext()) {
-			Particle particle = iterator.next();
-			particle.tick();
-			if (!particle.isAlive())
-				iterator.remove();
-		}
-	}
-
-	public void renderParticles(PoseStack ms, MultiBufferSource buffer, Camera renderInfo, float pt) {
-		Minecraft mc = Minecraft.getInstance();
-		LightTexture lightTexture = mc.gameRenderer.lightTexture();
-
-		lightTexture.turnOnLightLayer();
-		RenderSystem.enableDepthTest();
-		Matrix4fStack stack = RenderSystem.getModelViewStack();
-		stack.pushMatrix();
-		stack.mul(ms.last().pose());
-		RenderSystem.applyModelViewMatrix();
-
-		for (ParticleRenderType iparticlerendertype : this.byType.keySet()) {
-			if (iparticlerendertype == ParticleRenderType.NO_RENDER)
-				continue;
-			Iterable<Particle> iterable = this.byType.get(iparticlerendertype);
-			if (iterable != null) {
-				RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-				RenderSystem.setShader(GameRenderer::getParticleShader);
-
-				Tesselator tesselator = Tesselator.getInstance();
-				BufferBuilder bufferBuilder = iparticlerendertype.begin(tesselator, mc.getTextureManager());
-
-				if (bufferBuilder != null) {
-					for (Particle particle : iterable)
-						particle.render(bufferBuilder, renderInfo, pt);
-
-					MeshData meshData = bufferBuilder.build();
-					if (meshData != null)
-						BufferUploader.drawWithShader(meshData);
+		if (!this.particlesToAdd.isEmpty()) {
+			while ((particle = this.particlesToAdd.poll()) != null) {
+				if (!this.particles.computeIfAbsent(particle.getGroup(), this::createParticleGroup).add(particle)) {
+					particle.getParticleLimit().ifPresent(limit -> this.updateCount(limit, -1));
 				}
 			}
 		}
+	}
 
-		stack.popMatrix();
-		RenderSystem.applyModelViewMatrix();
-		RenderSystem.depthMask(true);
-		RenderSystem.disableBlend();
-		lightTexture.turnOffLightLayer();
+	private ParticleGroup<?> createParticleGroup(ParticleRenderType type) {
+		if (type == ParticleRenderType.ITEM_PICKUP) {
+			return new ItemPickupParticleGroup(this.particleEngine);
+		} else if (type == ParticleRenderType.ELDER_GUARDIANS) {
+			return new ElderGuardianParticleGroup(this.particleEngine);
+		} else if (type == ParticleRenderType.NO_RENDER) {
+			return new NoRenderParticleGroup(this.particleEngine);
+		} else {
+			return new QuadParticleGroup(this.particleEngine, type);
+		}
+	}
+
+	public void extract(ParticlesRenderState state, Frustum frustum, Camera camera, float partialTickTime) {
+		for (ParticleRenderType particleType : RENDER_ORDER) {
+			ParticleGroup<?> group = this.particles.get(particleType);
+			if (group != null && !group.isEmpty()) {
+				state.add(group.extractRenderState(frustum, camera, partialTickTime));
+			}
+		}
+		for (Map.Entry<ParticleRenderType, ParticleGroup<?>> entry : this.particles.entrySet()) {
+			ParticleRenderType type = entry.getKey();
+			if (type == ParticleRenderType.NO_RENDER || RENDER_ORDER.contains(type)) {
+				continue;
+			}
+			ParticleGroup<?> group = entry.getValue();
+			if (group != null && !group.isEmpty()) {
+				state.add(group.extractRenderState(frustum, camera, partialTickTime));
+			}
+		}
+	}
+
+	public void renderParticles(PoseStack poseStack, SubmitNodeCollector queue, Camera camera,
+								CameraRenderState cameraRenderState, float partialTick) {
+		extract(particlesRenderState, ParticlesFrustum.INSTANCE, camera, partialTick);
+		particlesRenderState.submit(queue, cameraRenderState);
+		particlesRenderState.reset();
+	}
+
+	protected void updateCount(ParticleLimit limit, int count) {
+		this.trackedParticleCounts.addTo(limit, count);
+	}
+
+	private boolean hasSpaceInParticleLimit(ParticleLimit limit) {
+		return this.trackedParticleCounts.getInt(limit) < limit.limit();
 	}
 
 	public void clearEffects() {
-		this.byType.clear();
+		this.particles.clear();
+		this.particlesToAdd.clear();
+		this.trackedParticleCounts.clear();
+	}
+
+	public static class ParticlesFrustum extends Frustum {
+		public static final Frustum INSTANCE = new ParticlesFrustum();
+
+		private ParticlesFrustum() {
+			super(new Matrix4f(), new Matrix4f());
+		}
+
+		@Override
+		public boolean pointInFrustum(double x, double y, double z) {
+			return true;
+		}
 	}
 
 }

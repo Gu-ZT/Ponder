@@ -7,12 +7,10 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Consumer;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.SheetedDecalTextureGenerator;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.animation.AnimationTickHolder;
@@ -20,7 +18,6 @@ import net.createmod.catnip.client.render.model.BakedModelBufferer;
 import net.createmod.catnip.client.render.model.ShadeSeparatedResultConsumer;
 import net.createmod.catnip.data.Pair;
 import net.createmod.catnip.math.VecHelper;
-import net.createmod.catnip.outliner.AABBOutline;
 import net.createmod.catnip.registry.RegisteredObjectsHelper;
 import net.createmod.catnip.render.SuperByteBuffer;
 import net.createmod.catnip.render.SuperByteBufferBuilder;
@@ -32,17 +29,22 @@ import net.createmod.ponder.api.element.WorldSectionElement;
 import net.createmod.ponder.api.level.PonderLevel;
 import net.createmod.ponder.api.scene.Selection;
 import net.createmod.ponder.foundation.PonderScene;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.resources.model.ModelBakery;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -59,6 +61,7 @@ public class WorldSectionElementImpl extends AnimatedSceneElementBase implements
 
 	public static final Compartment<Pair<Integer, Integer>> PONDER_WORLD_SECTION = new Compartment<>();
 
+	private static final CardinalLighting SCENE_LIGHTING = new CardinalLighting(0.4f, 1f, 0.7f, 1f, 0.5f, 0.6f);
 	private static final ThreadLocal<ThreadLocalObjects> THREAD_LOCAL_OBJECTS = ThreadLocal.withInitial(ThreadLocalObjects::new);
 
 	@Nullable
@@ -236,7 +239,6 @@ public class WorldSectionElementImpl extends AnimatedSceneElementBase implements
 	}
 
 	public void transformMS(PoseStack ms, float pt) {
-
 		Vec3 vec = VecHelper.lerp(pt, prevAnimatedOffset, animatedOffset);
 		ms.translate(vec.x, vec.y, vec.z);
 		if (!animatedRotation.equals(Vec3.ZERO) || !prevAnimatedRotation.equals(Vec3.ZERO)) {
@@ -315,8 +317,9 @@ public class WorldSectionElementImpl extends AnimatedSceneElementBase implements
 	}
 
 	@Override
-	public void renderFirst(PonderLevel world, MultiBufferSource buffer, GuiGraphics graphics, float fade, float pt) {
-		PoseStack poseStack = graphics.pose();
+	public void renderFirst(PonderLevel world, SuperRenderTypeBuffer buffer, SubmitNodeCollector queue,
+							Camera camera, CameraRenderState cameraRenderState, PoseStack poseStack,
+							float fade, float pt) {
 		int light = -1;
 		if (fade != 1)
 			light = (int) (Mth.lerp(fade, 5, 15));
@@ -328,30 +331,27 @@ public class WorldSectionElementImpl extends AnimatedSceneElementBase implements
 		poseStack.pushPose();
 		transformMS(poseStack, pt);
 		world.pushFakeLight(light);
-		renderBlockEntities(world, poseStack, buffer, pt);
+		renderBlockEntities(world, poseStack, queue, camera, cameraRenderState, pt);
 		world.popLight();
 
 		Map<BlockPos, Integer> blockBreakingProgressions = world.getBlockBreakingProgressions();
-		PoseStack overlayMS = null;
+		List<BlockStateModelPart> parts = new ArrayList<>();
 
 		for (Entry<BlockPos, Integer> entry : blockBreakingProgressions.entrySet()) {
 			BlockPos pos = entry.getKey();
 			if (!section.test(pos))
 				continue;
 
-			if (overlayMS == null) {
-				overlayMS = new PoseStack();
-				overlayMS.last().pose().set(poseStack.last().pose());
-				overlayMS.last().normal().set(poseStack.last().normal());
-			}
-
-			VertexConsumer builder = new SheetedDecalTextureGenerator(
-				buffer.getBuffer(ModelBakery.DESTROY_TYPES.get(entry.getValue())), overlayMS.last(), 1
-			);
-
+			int progress = entry.getValue();
 			poseStack.pushPose();
 			poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
-			Minecraft.getInstance().getBlockRenderer().renderBreakingTexture(world.getBlockState(pos), pos, world, poseStack, builder);
+			BlockState state = world.getBlockState(pos);
+			BlockStateModel model = Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(state);
+			parts.clear();
+			model.collectParts(RandomSource.create(state.getSeed(pos)), parts);
+			if (!parts.isEmpty()) {
+				queue.submitBreakingBlockModel(poseStack, List.copyOf(parts), progress, false);
+			}
 			poseStack.popPose();
 		}
 
@@ -359,32 +359,34 @@ public class WorldSectionElementImpl extends AnimatedSceneElementBase implements
 	}
 
 	@Override
-	protected void renderLayer(PonderLevel world, MultiBufferSource buffer, RenderType type, GuiGraphics graphics, float fade, float pt) {
-		PoseStack poseStack = graphics.pose();
+	protected void renderLayer(PonderLevel world, SuperRenderTypeBuffer buffer, ChunkSectionLayer layer,
+							   SubmitNodeCollector queue, Camera camera, CameraRenderState cameraRenderState,
+							   PoseStack poseStack, float fade, float pt) {
 		SuperByteBufferCache bufferCache = SuperByteBufferCache.getInstance();
 
 		int code = hashCode() ^ world.hashCode();
-		Pair<Integer, Integer> key = Pair.of(code, RenderType.chunkBufferLayers()
-			.indexOf(type));
+		Pair<Integer, Integer> key = Pair.of(code, layer.ordinal());
 
 		if (redraw)
 			bufferCache.invalidate(PONDER_WORLD_SECTION, key);
 
-		SuperByteBuffer structureBuffer = bufferCache.get(PONDER_WORLD_SECTION, key, () -> buildStructureBuffer(world, type));
+		SuperByteBuffer structureBuffer = bufferCache.get(PONDER_WORLD_SECTION, key, () -> buildStructureBuffer(world, layer));
 		if (structureBuffer.isEmpty())
 			return;
 
 		transformMS(structureBuffer.getTransforms(), pt);
 
 		int light = lightCoordsFromFade(fade);
+		RenderType type = SuperRenderTypeBuffer.convertLayerToType(layer);
 		structureBuffer
 			.light(light)
-			.renderInto(poseStack, buffer.getBuffer(type));
+			.submitInto(poseStack, queue, type);
 	}
 
 	@Override
-	protected void renderLast(PonderLevel world, MultiBufferSource buffer, GuiGraphics graphics, float fade, float pt) {
-		PoseStack poseStack = graphics.pose();
+	protected void renderLast(PonderLevel world, SuperRenderTypeBuffer buffer, SubmitNodeCollector queue,
+							  Camera camera, CameraRenderState cameraRenderState, PoseStack poseStack,
+							  float fade, float pt) {
 		redraw = false;
 		if (selectedBlock == null)
 			return;
@@ -400,55 +402,56 @@ public class WorldSectionElementImpl extends AnimatedSceneElementBase implements
 		transformMS(poseStack, pt);
 		poseStack.translate(selectedBlock.getX(), selectedBlock.getY(), selectedBlock.getZ());
 
-		AABBOutline aabbOutline = new AABBOutline(shape.bounds());
-		aabbOutline.getParams()
-			.lineWidth(1 / 64f)
-			.colored(0xefefef)
-			.disableLineNormals();
-		aabbOutline.render(poseStack, (SuperRenderTypeBuffer) buffer, Vec3.ZERO, pt);
+		queue.submitShapeOutline(poseStack, shape, RenderTypes.lines(), 0xFFefefef, 1.5f, false);
 
 		poseStack.popPose();
 	}
 
-	private void renderBlockEntities(PonderLevel world, PoseStack ms, MultiBufferSource buffer, float pt) {
+	private void renderBlockEntities(PonderLevel world, PoseStack poseStack, SubmitNodeCollector queue,
+									 Camera camera, CameraRenderState cameraRenderState, float pt) {
 		loadBEsIfMissing(world);
 
 		Iterator<BlockEntity> iterator = renderedBlockEntities.iterator();
 		while (iterator.hasNext()) {
-			BlockEntity tile = iterator.next();
-			BlockEntityRenderer<BlockEntity> renderer = Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(tile);
+			BlockEntity blockEntity = iterator.next();
+			BlockEntityRenderer<BlockEntity, BlockEntityRenderState> renderer = Minecraft.getInstance()
+				.getBlockEntityRenderDispatcher()
+				.getRenderer(blockEntity);
 			if (renderer == null) {
 				iterator.remove();
 				continue;
 			}
 
-			BlockPos pos = tile.getBlockPos();
-			ms.pushPose();
-			ms.translate(pos.getX(), pos.getY(), pos.getZ());
+			BlockPos pos = blockEntity.getBlockPos();
+			poseStack.pushPose();
+			poseStack.translate(pos.getX(), pos.getY(), pos.getZ());
 
 			try {
-				renderer.render(tile, pt, ms, buffer, LevelRenderer.getLightColor(world, pos), OverlayTexture.NO_OVERLAY);
-
+				BlockEntityRenderState state = renderer.createRenderState();
+				renderer.extractRenderState(blockEntity, state, pt, camera.position(), null);
+				renderer.submit(state, poseStack, queue, cameraRenderState);
 			} catch (Exception e) {
 				iterator.remove();
-				String message = "BlockEntity " + RegisteredObjectsHelper.getKeyOrThrow(tile.getType()) + " could not be rendered virtually.";
+				String message = "BlockEntity " + RegisteredObjectsHelper.getKeyOrThrow(blockEntity.getType()) + " could not be rendered virtually.";
 				Ponder.LOGGER.error(message, e);
 			}
 
-			ms.popPose();
+			poseStack.popPose();
 		}
 	}
 
-	private SuperByteBuffer buildStructureBuffer(PonderLevel world, RenderType layer) {
+	private SuperByteBuffer buildStructureBuffer(PonderLevel world, ChunkSectionLayer layer) {
 		ThreadLocalObjects objects = THREAD_LOCAL_OBJECTS.get();
 		SbbBuilder sbbBuilder = objects.sbbBuilder;
-		sbbBuilder.prepare(layer);
+		sbbBuilder.prepare(SuperRenderTypeBuffer.convertLayerToType(layer));
 
 		world.setMask(section);
 		world.pushFakeLight(0);
+		world.pushCardinalLighting(SCENE_LIGHTING);
 
 		BakedModelBufferer.bufferBlocks(section.iterator(), world, null, true, sbbBuilder);
 
+		world.popCardinalLighting();
 		world.popLight();
 		world.clearMask();
 
@@ -456,6 +459,7 @@ public class WorldSectionElementImpl extends AnimatedSceneElementBase implements
 	}
 
 	private static class SbbBuilder extends SuperByteBufferBuilder implements ShadeSeparatedResultConsumer {
+		@Nullable
 		private RenderType renderType;
 
 		public void prepare(RenderType renderType) {

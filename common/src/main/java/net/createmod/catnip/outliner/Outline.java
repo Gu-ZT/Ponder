@@ -1,29 +1,27 @@
 package net.createmod.catnip.outliner;
 
-import javax.annotation.Nullable;
-
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 
-import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.render.BindableTexture;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.catnip.theme.Color;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 public abstract class Outline {
-
 	protected final OutlineParams params;
 
 	protected final Vector4f colorTemp = new Vector4f();
@@ -57,10 +55,10 @@ public abstract class Outline {
 		float vAngle = AngleHelper.deg(Mth.atan2(hDistance, diff.y())) - 90;
 
 		poseStack.pushPose();
-		TransformStack.of(poseStack)
-			.translate(start.x - camera.x, start.y - camera.y, start.z - camera.z)
-			.rotateYDegrees(hAngle)
-			.rotateXDegrees(vAngle);
+		poseStack.translate(start.x - camera.x, start.y - camera.y, start.z - camera.z);
+		poseStack.rotate(Axis.YP.rotationDegrees(hAngle));
+		poseStack.rotate(Axis.XP.rotationDegrees(vAngle));
+
 		bufferCuboidLine(poseStack.last(), consumer, new Vector3f(), Direction.SOUTH, length, width, color, lightmap,
 			disableNormals);
 		poseStack.popPose();
@@ -76,24 +74,12 @@ public abstract class Outline {
 		maxPos.set(origin.x() + halfWidth, origin.y() + halfWidth, origin.z() + halfWidth);
 
 		switch (direction) {
-			case DOWN -> {
-				minPos.add(0, -length, 0);
-			}
-			case UP -> {
-				maxPos.add(0, length, 0);
-			}
-			case NORTH -> {
-				minPos.add(0, 0, -length);
-			}
-			case SOUTH -> {
-				maxPos.add(0, 0, length);
-			}
-			case WEST -> {
-				minPos.add(-length, 0, 0);
-			}
-			case EAST -> {
-				maxPos.add(length, 0, 0);
-			}
+			case DOWN -> minPos.add(0, -length, 0);
+			case UP -> maxPos.add(0, length, 0);
+			case NORTH -> minPos.add(0, 0, -length);
+			case SOUTH -> maxPos.add(0, 0, length);
+			case WEST -> minPos.add(-length, 0, 0);
+			case EAST -> maxPos.add(length, 0, 0);
 		}
 
 		bufferCuboid(pose, consumer, minPos, maxPos, color, lightmap, disableNormals);
@@ -169,7 +155,6 @@ public abstract class Outline {
 		Matrix3f normalMatrix = pose.normal();
 
 		// down
-
 		if (disableNormals) {
 			normalTransformTemp.set(0, 1, 0);
 		} else {
@@ -180,80 +165,24 @@ public abstract class Outline {
 		float ny0 = normalTransformTemp.y();
 		float nz0 = normalTransformTemp.z();
 
-		consumer.addVertex(x0, y0, z0)
-			.setColor(r, g, b, a)
-			.setUv(0, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx0, ny0, nz0)
-		;
-
-		consumer.addVertex(x1, y1, z1)
-			.setColor(r, g, b, a)
-			.setUv(0, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx0, ny0, nz0)
-		;
-
-		consumer.addVertex(x2, y2, z2)
-			.setColor(r, g, b, a)
-			.setUv(1, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx0, ny0, nz0)
-		;
-
-		consumer.addVertex(x3, y3, z3)
-			.setColor(r, g, b, a)
-			.setUv(1, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx0, ny0, nz0)
-		;
+		consumer.addVertex(x0, y0, z0).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx0, ny0, nz0);
+		consumer.addVertex(x1, y1, z1).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx0, ny0, nz0);
+		consumer.addVertex(x2, y2, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx0, ny0, nz0);
+		consumer.addVertex(x3, y3, z3).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx0, ny0, nz0);
 
 		// up
-
 		normalTransformTemp.set(0, 1, 0);
 		normalTransformTemp.mul(normalMatrix);
 		float nx1 = normalTransformTemp.x();
 		float ny1 = normalTransformTemp.y();
 		float nz1 = normalTransformTemp.z();
 
-		consumer.addVertex(x4, y4, z4)
-			.setColor(r, g, b, a)
-			.setUv(0, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx1, ny1, nz1)
-		;
-
-		consumer.addVertex(x5, y5, z5)
-			.setColor(r, g, b, a)
-			.setUv(0, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx1, ny1, nz1)
-		;
-
-		consumer.addVertex(x6, y6, z6)
-			.setColor(r, g, b, a)
-			.setUv(1, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx1, ny1, nz1)
-		;
-
-		consumer.addVertex(x7, y7, z7)
-			.setColor(r, g, b, a)
-			.setUv(1, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx1, ny1, nz1)
-		;
+		consumer.addVertex(x4, y4, z4).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx1, ny1, nz1);
+		consumer.addVertex(x5, y5, z5).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx1, ny1, nz1);
+		consumer.addVertex(x6, y6, z6).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx1, ny1, nz1);
+		consumer.addVertex(x7, y7, z7).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx1, ny1, nz1);
 
 		// north
-
 		if (disableNormals) {
 			normalTransformTemp.set(0, 1, 0);
 		} else {
@@ -264,40 +193,12 @@ public abstract class Outline {
 		float ny2 = normalTransformTemp.y();
 		float nz2 = normalTransformTemp.z();
 
-		consumer.addVertex(x7, y7, z7)
-			.setColor(r, g, b, a)
-			.setUv(0, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx2, ny2, nz2)
-		;
-
-		consumer.addVertex(x2, y2, z2)
-			.setColor(r, g, b, a)
-			.setUv(0, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx2, ny2, nz2)
-		;
-
-		consumer.addVertex(x1, y1, z1)
-			.setColor(r, g, b, a)
-			.setUv(1, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx2, ny2, nz2)
-		;
-
-		consumer.addVertex(x4, y4, z4)
-			.setColor(r, g, b, a)
-			.setUv(1, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx2, ny2, nz2)
-		;
+		consumer.addVertex(x7, y7, z7).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx2, ny2, nz2);
+		consumer.addVertex(x2, y2, z2).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx2, ny2, nz2);
+		consumer.addVertex(x1, y1, z1).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx2, ny2, nz2);
+		consumer.addVertex(x4, y4, z4).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx2, ny2, nz2);
 
 		// south
-
 		if (disableNormals) {
 			normalTransformTemp.set(0, 1, 0);
 		} else {
@@ -308,40 +209,12 @@ public abstract class Outline {
 		float ny3 = normalTransformTemp.y();
 		float nz3 = normalTransformTemp.z();
 
-		consumer.addVertex(x5, y5, z5)
-			.setColor(r, g, b, a)
-			.setUv(0, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx3, ny3, nz3)
-		;
-
-		consumer.addVertex(x0, y0, z0)
-			.setColor(r, g, b, a)
-			.setUv(0, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx3, ny3, nz3)
-		;
-
-		consumer.addVertex(x3, y3, z3)
-			.setColor(r, g, b, a)
-			.setUv(1, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx3, ny3, nz3)
-		;
-
-		consumer.addVertex(x6, y6, z6)
-			.setColor(r, g, b, a)
-			.setUv(1, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx3, ny3, nz3)
-		;
+		consumer.addVertex(x5, y5, z5).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx3, ny3, nz3);
+		consumer.addVertex(x0, y0, z0).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx3, ny3, nz3);
+		consumer.addVertex(x3, y3, z3).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx3, ny3, nz3);
+		consumer.addVertex(x6, y6, z6).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx3, ny3, nz3);
 
 		// west
-
 		if (disableNormals) {
 			normalTransformTemp.set(0, 1, 0);
 		} else {
@@ -352,40 +225,12 @@ public abstract class Outline {
 		float ny4 = normalTransformTemp.y();
 		float nz4 = normalTransformTemp.z();
 
-		consumer.addVertex(x4, y4, z4)
-			.setColor(r, g, b, a)
-			.setUv(0, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx4, ny4, nz4)
-		;
-
-		consumer.addVertex(x1, y1, z1)
-			.setColor(r, g, b, a)
-			.setUv(0, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx4, ny4, nz4)
-		;
-
-		consumer.addVertex(x0, y0, z0)
-			.setColor(r, g, b, a)
-			.setUv(1, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx4, ny4, nz4)
-		;
-
-		consumer.addVertex(x5, y5, z5)
-			.setColor(r, g, b, a)
-			.setUv(1, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx4, ny4, nz4)
-		;
+		consumer.addVertex(x4, y4, z4).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx4, ny4, nz4);
+		consumer.addVertex(x1, y1, z1).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx4, ny4, nz4);
+		consumer.addVertex(x0, y0, z0).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx4, ny4, nz4);
+		consumer.addVertex(x5, y5, z5).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx4, ny4, nz4);
 
 		// east
-
 		if (disableNormals) {
 			normalTransformTemp.set(0, 1, 0);
 		} else {
@@ -396,37 +241,10 @@ public abstract class Outline {
 		float ny5 = normalTransformTemp.y();
 		float nz5 = normalTransformTemp.z();
 
-		consumer.addVertex(x6, y6, z6)
-			.setColor(r, g, b, a)
-			.setUv(0, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx5, ny5, nz5)
-		;
-
-		consumer.addVertex(x3, y3, z3)
-			.setColor(r, g, b, a)
-			.setUv(0, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx5, ny5, nz5)
-		;
-
-		consumer.addVertex(x2, y2, z2)
-			.setColor(r, g, b, a)
-			.setUv(1, 1)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx5, ny5, nz5)
-		;
-
-		consumer.addVertex(x7, y7, z7)
-			.setColor(r, g, b, a)
-			.setUv(1, 0)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx5, ny5, nz5)
-		;
+		consumer.addVertex(x6, y6, z6).setColor(r, g, b, a).setUv(0, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx5, ny5, nz5);
+		consumer.addVertex(x3, y3, z3).setColor(r, g, b, a).setUv(0, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx5, ny5, nz5);
+		consumer.addVertex(x2, y2, z2).setColor(r, g, b, a).setUv(1, 1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx5, ny5, nz5);
+		consumer.addVertex(x7, y7, z7).setColor(r, g, b, a).setUv(1, 0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx5, ny5, nz5);
 	}
 
 	public void bufferQuad(PoseStack.Pose pose, VertexConsumer consumer, Vector3f pos0, Vector3f pos1, Vector3f pos2,
@@ -476,37 +294,10 @@ public abstract class Outline {
 		float ny = normalTransformTemp.y();
 		float nz = normalTransformTemp.z();
 
-		consumer.addVertex(x0, y0, z0)
-			.setColor(r, g, b, a)
-			.setUv(minU, minV)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx, ny, nz)
-		;
-
-		consumer.addVertex(x1, y1, z1)
-			.setColor(r, g, b, a)
-			.setUv(minU, maxV)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx, ny, nz)
-		;
-
-		consumer.addVertex(x2, y2, z2)
-			.setColor(r, g, b, a)
-			.setUv(maxU, maxV)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx, ny, nz)
-		;
-
-		consumer.addVertex(x3, y3, z3)
-			.setColor(r, g, b, a)
-			.setUv(maxU, minV)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(lightmap)
-			.setNormal(nx, ny, nz)
-		;
+		consumer.addVertex(x0, y0, z0).setColor(r, g, b, a).setUv(minU, minV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx, ny, nz);
+		consumer.addVertex(x1, y1, z1).setColor(r, g, b, a).setUv(minU, maxV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx, ny, nz);
+		consumer.addVertex(x2, y2, z2).setColor(r, g, b, a).setUv(maxU, maxV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx, ny, nz);
+		consumer.addVertex(x3, y3, z3).setColor(r, g, b, a).setUv(maxU, minV).setOverlay(OverlayTexture.NO_OVERLAY).setLight(lightmap).setNormal(nx, ny, nz);
 	}
 
 	public static class OutlineParams {
@@ -530,10 +321,8 @@ public abstract class Outline {
 			lineWidth = 1 / 32f;
 			fadeLineWidth = true;
 			rgb = Color.WHITE;
-			lightmap = LightTexture.FULL_BRIGHT;
+			lightmap = LightCoordsUtil.FULL_BRIGHT;
 		}
-
-		// builder
 
 		public OutlineParams colored(int color) {
 			rgb = new Color(color, false);
@@ -585,8 +374,6 @@ public abstract class Outline {
 			return this;
 		}
 
-		// getter
-
 		public float getLineWidth() {
 			return fadeLineWidth ? alpha * lineWidth : lineWidth;
 		}
@@ -600,5 +387,4 @@ public abstract class Outline {
 			vec.set(rgb.getRedAsFloat(), rgb.getGreenAsFloat(), rgb.getBlueAsFloat(), rgb.getAlphaAsFloat() * alpha);
 		}
 	}
-
 }

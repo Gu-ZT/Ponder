@@ -12,13 +12,14 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.entity.player.Abilities;
 
 public class FlySpeedCommand {
 
 	public static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("flySpeed")
-			.requires(cs -> cs.hasPermission(2))
+			.requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
 			.then(Commands.argument("speed", FloatArgumentType.floatArg(0))
 				.then(Commands.argument("target", EntityArgument.player())
 					.executes(ctx -> sendFlySpeedUpdate(ctx, EntityArgument.getPlayer(ctx, "target"),

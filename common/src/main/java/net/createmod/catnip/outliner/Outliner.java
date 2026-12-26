@@ -18,24 +18,17 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class Outliner {
-
-	// Singleton
-
 	private static final Outliner instance = new Outliner();
 
 	public static Outliner getInstance() {
 		return instance;
 	}
 
-	//
-
 	public Outliner() {
 	}
 
 	private final Map<Object, OutlineEntry> outlines = Collections.synchronizedMap(new HashMap<>());
 	private final Map<Object, OutlineEntry> outlinesView = Collections.unmodifiableMap(outlines);
-
-	// Facade
 
 	public OutlineParams showOutline(Object slot, Outline outline) {
 		outlines.put(slot, new OutlineEntry(outline));
@@ -92,8 +85,6 @@ public class Outliner {
 		return outline.getParams();
 	}
 
-	//
-
 	public OutlineParams showItem(Object slot, Vec3 pos, ItemStack stack) {
 		ItemOutline outline = new ItemOutline(pos, stack);
 		OutlineEntry entry = new OutlineEntry(outline);
@@ -123,8 +114,6 @@ public class Outliner {
 		return outlinesView;
 	}
 
-	// Utility
-
 	private void addOutline(Object slot, Outline outline) {
 		outlines.put(slot, new OutlineEntry(outline));
 	}
@@ -146,11 +135,8 @@ public class Outliner {
 		return (ChasingAABBOutline) entry.getOutline();
 	}
 
-	// Maintenance
-
 	public void tickOutlines() {
-		Iterator<OutlineEntry> iterator = outlines.values()
-			.iterator();
+		Iterator<OutlineEntry> iterator = outlines.values().iterator();
 		while (iterator.hasNext()) {
 			OutlineEntry entry = iterator.next();
 			entry.tick();
@@ -210,5 +196,4 @@ public class Outliner {
 			outline.tick();
 		}
 	}
-
 }

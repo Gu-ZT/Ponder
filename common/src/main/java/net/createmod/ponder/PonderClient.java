@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.event.ClientResourceReloadListener;
 import net.createmod.catnip.ghostblock.GhostBlocks;
-import net.createmod.catnip.gui.UIRenderHelper;
 import net.createmod.catnip.net.packets.ClientboundSimpleActionPacket;
 import net.createmod.catnip.outliner.Outliner;
 import net.createmod.catnip.placement.PlacementClient;
@@ -30,8 +29,6 @@ public class PonderClient {
 	public static void init() {
 		SuperByteBufferCache.getInstance().registerCompartment(CachedBuffers.GENERIC_BLOCK);
 		SuperByteBufferCache.getInstance().registerCompartment(WorldSectionElementImpl.PONDER_WORLD_SECTION);
-
-		UIRenderHelper.init();
 
 		ClientboundSimpleActionPacket.addAction("openPonder", () -> SimplePonderActions::openPonder);
 		ClientboundSimpleActionPacket.addAction("reloadPonder", () -> SimplePonderActions::reloadPonder);
@@ -61,7 +58,7 @@ public class PonderClient {
 	}
 
 	public static void onRenderWorld(PoseStack ms) {
-		Vec3 cameraPos = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+		Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
 		float partialTicks = AnimationTickHolder.getPartialTicks();
 
 		ms.pushPose();

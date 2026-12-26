@@ -8,14 +8,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+
+import com.mojang.logging.LogUtils;
+
 import net.createmod.catnip.components.ComponentProcessors;
 import net.createmod.catnip.math.BBHelper;
-import net.createmod.ponder.Ponder;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -41,6 +45,8 @@ import net.minecraft.world.ticks.BlackholeTickAccess;
 import net.minecraft.world.ticks.LevelTickAccess;
 
 public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor, SchematicLevelAccessor {
+	private static final Logger logger = LogUtils.getLogger();
+
 	protected Map<BlockPos, BlockState> blocks;
 	protected Map<BlockPos, BlockEntity> blockEntities;
 	protected List<BlockEntity> renderedBlockEntities;
@@ -78,7 +84,6 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 			for (EquipmentSlot equipmentSlot : EquipmentSlot.values())
 				armorStand.setItemSlot(equipmentSlot,
 					ComponentProcessors.withUnsafeComponentsDiscarded(armorStand.getItemBySlot(equipmentSlot)));
-
 		return entities.add(entityIn);
 	}
 
@@ -88,7 +93,7 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 	}
 
 	@Override
-	public BlockEntity getBlockEntity(BlockPos pos) {
+	public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
 		if (isOutsideBuildHeight(pos))
 			return null;
 		if (blockEntities.containsKey(pos))
@@ -107,7 +112,7 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 				}
 				return blockEntity;
 			} catch (Exception e) {
-				Ponder.LOGGER.debug("Could not create BlockEntity of block " + blockState, e);
+				logger.debug("Could not create BlockEntity of block {}", blockState, e);
 			}
 		}
 		return null;
@@ -120,7 +125,6 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 	@Override
 	public BlockState getBlockState(BlockPos globalPos) {
 		BlockPos pos = globalPos.subtract(anchor);
-
 		if (pos.getY() - bounds.minY() == -1 && !renderMode)
 			return Blocks.DIRT.defaultBlockState();
 		if (getBounds().isInside(pos) && blocks.containsKey(pos))
@@ -141,17 +145,11 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 	@Override
 	public Holder<Biome> getBiome(BlockPos pos) {
 		return level.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
-		//return ForgeRegistries.BIOMES.getHolder(Biomes.PLAINS.location()).orElse(null);
 	}
 
 	@Override
 	public int getBrightness(LightLayer lightLayer, BlockPos pos) {
 		return 15;
-	}
-
-	@Override
-	public float getShade(Direction face, boolean hasShade) {
-		return 1f;
 	}
 
 	@Override
@@ -165,12 +163,12 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 	}
 
 	@Override
-	public List<Entity> getEntities(Entity arg0, AABB arg1, Predicate<? super Entity> arg2) {
+	public List<Entity> getEntities(@Nullable Entity entity, AABB bb, Predicate<? super Entity> predicate) {
 		return Collections.emptyList();
 	}
 
 	@Override
-	public <T extends Entity> List<T> getEntitiesOfClass(Class<T> arg0, AABB arg1, Predicate<? super T> arg2) {
+	public <T extends Entity> List<T> getEntitiesOfClass(Class<T> clazz, AABB bb, Predicate<? super T> predicate) {
 		return Collections.emptyList();
 	}
 
@@ -190,25 +188,23 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 	}
 
 	@Override
-	public boolean destroyBlock(BlockPos arg0, boolean arg1) {
-		return setBlock(arg0, Blocks.AIR.defaultBlockState(), 3);
+	public boolean destroyBlock(BlockPos pos, boolean dropResources) {
+		return setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_NEIGHBORS | Block.UPDATE_CLIENTS);
 	}
 
 	@Override
-	public boolean removeBlock(BlockPos arg0, boolean arg1) {
-		return setBlock(arg0, Blocks.AIR.defaultBlockState(), 3);
+	public boolean removeBlock(BlockPos pos, boolean dropResources) {
+		return setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_NEIGHBORS | Block.UPDATE_CLIENTS);
 	}
 
 	@Override
-	public boolean setBlock(BlockPos pos, BlockState arg1, int arg2) {
-		pos = pos.immutable()
-			.subtract(anchor);
+	public boolean setBlock(BlockPos pos, BlockState state, int flags) {
+		pos = pos.immutable().subtract(anchor);
 		bounds = BBHelper.encapsulate(bounds, pos);
-		blocks.put(pos, arg1);
+		blocks.put(pos, state);
 		if (blockEntities.containsKey(pos)) {
 			BlockEntity blockEntity = blockEntities.get(pos);
-			if (!blockEntity.getType()
-				.isValid(arg1)) {
+			if (!blockEntity.getType().isValid(state)) {
 				blockEntities.remove(pos);
 				renderedBlockEntities.remove(blockEntity);
 			}
@@ -222,8 +218,7 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 	}
 
 	@Override
-	public void sendBlockUpdated(BlockPos pos, BlockState oldState, BlockState newState, int flags) {
-	}
+	public void sendBlockUpdated(BlockPos pos, BlockState oldState, BlockState newState, int flags) {}
 
 	@Override
 	public BoundingBox getBounds() {
@@ -253,9 +248,14 @@ public class SchematicLevel extends WrappedLevel implements ServerLevelAccessor,
 
 	@Override
 	public ServerLevel getLevel() {
-		if (this.level instanceof ServerLevel) {
-			return (ServerLevel) this.level;
+		if (this.level instanceof ServerLevel serverLevel) {
+			return serverLevel;
 		}
-		throw new IllegalStateException("Cannot use IServerWorld#getWorld in a client environment");
+		throw new IllegalStateException("Cannot use ServerLevelAccessor#getLevel in a client environment");
+	}
+
+	@Override
+	public DifficultyInstance getCurrentDifficultyAt(BlockPos pos) {
+		return getLevel().getCurrentDifficultyAt(pos);
 	}
 }

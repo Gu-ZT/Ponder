@@ -1,12 +1,31 @@
 package net.createmod.catnip.gui;
 
-import com.mojang.blaze3d.platform.Lighting;
+import com.mojang.blaze3d.platform.Lighting.Entry;
 
+import net.minecraft.client.Minecraft;
+
+@FunctionalInterface
 public interface ILightingSettings {
+	ILightingSettings LEVEL = setupFor(Entry.LEVEL);
+	ILightingSettings ITEMS_FLAT = setupFor(Entry.ITEMS_FLAT);
+	ILightingSettings ITEMS_3D = setupFor(Entry.ITEMS_3D);
+	ILightingSettings ENTITY_IN_UI = setupFor(Entry.ENTITY_IN_UI);
+	ILightingSettings PLAYER_SKIN = setupFor(Entry.PLAYER_SKIN);
 
-	void applyLighting();
+	ILightingSettings DEFAULT_3D = ITEMS_3D;
+	ILightingSettings DEFAULT_FLAT = ITEMS_FLAT;
 
-	ILightingSettings DEFAULT_3D = Lighting::setupFor3DItems;
-	ILightingSettings DEFAULT_FLAT = Lighting::setupForFlatItems;
+	void apply();
 
+	default void applyLighting() {
+		apply();
+	}
+
+	static void apply(Entry entry) {
+		setupFor(entry).apply();
+	}
+
+	static ILightingSettings setupFor(Entry entry) {
+		return () -> Minecraft.getInstance().gameRenderer.lighting().setupFor(entry);
+	}
 }

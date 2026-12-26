@@ -3,8 +3,6 @@ package net.createmod.catnip.animation;
 import net.createmod.catnip.levelWrappers.WrappedClientLevel;
 import net.createmod.ponder.api.level.PonderLevel;
 import net.createmod.ponder.foundation.ui.PonderUI;
-import net.createmod.ponder.mixin.accessor.TimerAccessor;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.LevelAccessor;
 
@@ -19,8 +17,7 @@ public class AnimationTickHolder {
 	}
 
 	public static void tick() {
-		if (!Minecraft.getInstance()
-			.isPaused()) {
+		if (!Minecraft.getInstance().isPaused()) {
 			ticks = (ticks + 1) % 1_728_000; // wrap around every 24 hours so we maintain enough floating point precision
 		} else {
 			pausedTicks = (pausedTicks + 1) % 1_728_000;
@@ -36,8 +33,8 @@ public class AnimationTickHolder {
 	}
 
 	public static int getTicks(LevelAccessor level) {
-		if (level instanceof WrappedClientLevel)
-			return getTicks(((WrappedClientLevel) level).getWrappedLevel());
+		if (level instanceof WrappedClientLevel wrapped)
+			return getTicks(wrapped.getWrappedLevel());
 		return level instanceof PonderLevel ? PonderUI.ponderTicks : getTicks();
 	}
 
@@ -57,22 +54,17 @@ public class AnimationTickHolder {
 	 * @return the fraction between the current tick to the next tick, frozen during game pause [0-1]
 	 */
 	public static float getPartialTicks() {
-		Minecraft mc = Minecraft.getInstance();
-		return mc.getTimer().getGameTimeDeltaPartialTick(false);
+		return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
 	}
 
 	/**
 	 * @return the fraction between the current tick to the next tick, not frozen during game pause [0-1]
 	 */
-	// TODO - Check if one of the getGameTimeDeltaPartialTick methods can be used here instead
 	public static float getPartialTicksUI() {
-		Minecraft mc = Minecraft.getInstance();
-		DeltaTracker timer = mc.getTimer();
+		return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true);
+	}
 
-		if (timer instanceof TimerAccessor timerAccessor) {
-			return timerAccessor.catnip$getDeltaTickResidual();
-		} else {
-			return getPartialTicks();
-		}
+	public static float getGuiPartialTicks() {
+		return getPartialTicksUI();
 	}
 }

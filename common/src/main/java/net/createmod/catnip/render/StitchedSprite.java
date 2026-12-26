@@ -1,36 +1,42 @@
 package net.createmod.catnip.render;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
+import org.jspecify.annotations.Nullable;
+
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.resources.Identifier;
 
 public class StitchedSprite {
-	private static final Map<ResourceLocation, List<StitchedSprite>> ALL = new ConcurrentHashMap<>();
+	private static final Map<Identifier, List<StitchedSprite>> ALL = new HashMap<>();
 
-	protected final ResourceLocation atlasLocation;
-	protected final ResourceLocation location;
+	protected final Identifier atlasLocation;
+	protected final Identifier location;
+	@Nullable
 	protected TextureAtlasSprite sprite;
 
-	public StitchedSprite(ResourceLocation atlas, ResourceLocation location) {
-		atlasLocation = atlas;
+	public StitchedSprite(Identifier atlas, Identifier location) {
+		this.atlasLocation = atlas;
 		this.location = location;
-		ALL.computeIfAbsent(atlasLocation, $ -> Collections.synchronizedList(new ArrayList<>())).add(this);
+		ALL.computeIfAbsent(atlasLocation, $ -> new ArrayList<>()).add(this);
 	}
 
-	public StitchedSprite(ResourceLocation location) {
-		this(InventoryMenu.BLOCK_ATLAS, location);
+	public StitchedSprite(Identifier location) {
+		this(TextureAtlas.LOCATION_BLOCKS, location);
 	}
 
 	public static void onTextureStitchPost(TextureAtlas atlas) {
-		ResourceLocation atlasLocation = atlas.location();
-		List<StitchedSprite> sprites = ALL.get(atlasLocation);
+		afterAtlasStitch(atlas);
+	}
+
+	public static void afterAtlasStitch(TextureAtlas atlas) {
+		Identifier atlasId = atlas.location();
+		List<StitchedSprite> sprites = ALL.get(atlasId);
 		if (sprites != null) {
 			for (StitchedSprite sprite : sprites) {
 				sprite.loadSprite(atlas);
@@ -42,15 +48,30 @@ public class StitchedSprite {
 		sprite = atlas.getSprite(location);
 	}
 
-	public ResourceLocation getAtlasLocation() {
+	public Identifier getAtlasLocation() {
 		return atlasLocation;
 	}
 
-	public ResourceLocation getLocation() {
+	public Identifier getAtlasIdentifier() {
+		return atlasLocation;
+	}
+
+	public Identifier getLocation() {
+		return location;
+	}
+
+	public Identifier getId() {
 		return location;
 	}
 
 	public TextureAtlasSprite get() {
+		if (sprite == null) {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc != null && mc.getAtlasManager() != null) {
+				TextureAtlas atlas = mc.getAtlasManager().getAtlasOrThrow(atlasLocation);
+				loadSprite(atlas);
+			}
+		}
 		return sprite;
 	}
 }

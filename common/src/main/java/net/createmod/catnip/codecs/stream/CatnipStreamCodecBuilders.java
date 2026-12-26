@@ -4,30 +4,33 @@ import java.lang.reflect.Array;
 import java.util.List;
 import java.util.Optional;
 
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.datafixers.util.Pair;
 
+import dev.anvilcraft.lib.v2.codec.StreamCodecUtil;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.Registry;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.VarInt;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 
 public interface CatnipStreamCodecBuilders {
 	static <T extends ByteBuf, S extends Enum<S>> StreamCodec<T, S> ofEnum(Class<S> clazz) {
 		return new StreamCodec<>() {
-			public @NotNull S decode(@NotNull T buffer) {
+			@Override
+			public S decode(T buffer) {
 				return clazz.getEnumConstants()[VarInt.read(buffer)];
 			}
 
-			public void encode(@NotNull T buffer, @NotNull S value) {
+			@Override
+			public void encode(T buffer, S value) {
 				VarInt.write(buffer, value.ordinal());
 			}
 		};
@@ -36,7 +39,7 @@ public interface CatnipStreamCodecBuilders {
 	static <B extends ByteBuf, L, R> StreamCodec<B, Pair<L, R>> pair(StreamCodec<B, L> codecL, StreamCodec<B, R> codecR) {
 		return new StreamCodec<>() {
 			@Override
-			public @NotNull Pair<L, R> decode(B buffer) {
+			public Pair<L, R> decode(B buffer) {
 				L l = codecL.decode(buffer);
 				R r = codecR.decode(buffer);
 				return Pair.of(l, r);
@@ -57,13 +60,12 @@ public interface CatnipStreamCodecBuilders {
 	static <B extends ByteBuf, V> StreamCodec<B, @Nullable V> nullable(StreamCodec<B, V> base) {
 		return new StreamCodec<>() {
 			@Override
-			@SuppressWarnings("NullableProblems")
-			public @Nullable V decode(@NotNull B buffer) {
+			public @Nullable V decode(B buffer) {
 				return FriendlyByteBuf.readNullable(buffer, base);
 			}
 
 			@Override
-			public void encode(@NotNull B buffer, @Nullable V value) {
+			public void encode(B buffer, @Nullable V value) {
 				FriendlyByteBuf.writeNullable(buffer, value, base);
 			}
 		};
@@ -100,7 +102,7 @@ public interface CatnipStreamCodecBuilders {
 	static <B extends FriendlyByteBuf, V> StreamCodec<B, V[]> array(StreamCodec<? super B, V> base, Class<?> clazz) {
 		return new StreamCodec<>() {
 			@Override
-			public V @NotNull [] decode(@NotNull B buffer) {
+			public V[] decode(B buffer) {
 				int size = buffer.readVarInt();
 				@SuppressWarnings("unchecked")
 				V[] array = (V[]) Array.newInstance(clazz, size);
@@ -111,7 +113,7 @@ public interface CatnipStreamCodecBuilders {
 			}
 
 			@Override
-			public void encode(@NotNull B buffer, @NotNull V[] value) {
+			public void encode(B buffer, V[] value) {
 				buffer.writeVarInt(value.length);
 				for (V v : value) {
 					base.encode(buffer, v);
@@ -125,6 +127,10 @@ public interface CatnipStreamCodecBuilders {
 	}
 
 	static <T> StreamCodec<ByteBuf, TagKey<T>> tagKey(ResourceKey<? extends Registry<T>> registry) {
-		return ResourceLocation.STREAM_CODEC.map(id -> TagKey.create(registry, id), TagKey::location);
+		return Identifier.STREAM_CODEC.map(id -> TagKey.create(registry, id), TagKey::location);
+	}
+
+	static <T> StreamCodec<RegistryFriendlyByteBuf, T> codec(com.mojang.serialization.Codec<T> codec) {
+		return StreamCodecUtil.codec2Stream(codec);
 	}
 }

@@ -4,20 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import javax.annotation.Nonnull;
-
-import org.lwjgl.opengl.GL30;
-
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.gui.element.BoxElement;
 import net.createmod.catnip.gui.element.TextStencilElement;
 import net.createmod.catnip.gui.widget.AbstractSimiWidget;
 import net.createmod.catnip.gui.widget.BoxWidget;
-import net.createmod.catnip.platform.CatnipClientServices;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -25,6 +19,7 @@ import net.minecraft.network.chat.Style;
 
 public class ConfirmationScreen extends AbstractSimiScreen {
 
+	@Nullable
 	private Screen source;
 	private Consumer<Response> action = _success -> {
 	};
@@ -37,6 +32,7 @@ public class ConfirmationScreen extends AbstractSimiScreen {
 	private boolean tristate;
 
 	private BoxWidget confirm;
+	@Nullable
 	private BoxWidget confirmDontSave;
 	private BoxWidget cancel;
 	private BoxElement textBackground;
@@ -45,9 +41,6 @@ public class ConfirmationScreen extends AbstractSimiScreen {
 		Confirm, ConfirmDontSave, Cancel
 	}
 
-	/*
-	 * Removes text lines from the back of the list
-	 * */
 	public ConfirmationScreen removeTextLines(int amount) {
 		if (amount > text.size())
 			return clearText();
@@ -93,17 +86,18 @@ public class ConfirmationScreen extends AbstractSimiScreen {
 		return this;
 	}
 
-	public void open(@Nonnull Screen source) {
+	public void open(Screen source) {
 		this.source = source;
-		Minecraft client = CatnipClientServices.CLIENT_HOOKS.getMinecraftFromScreen(source);
-		this.init(client, client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight());
-		this.minecraft.screen = this;
+		Minecraft client = Minecraft.getInstance();
+		client.gui.setScreen(this);
 	}
 
 	@Override
 	public void tick() {
 		super.tick();
-		source.tick();
+		if (source != null) {
+			source.tick();
+		}
 	}
 
 	@Override
@@ -176,57 +170,43 @@ public class ConfirmationScreen extends AbstractSimiScreen {
 	}
 
 	private void accept(Response success) {
-		minecraft.screen = source;
+		minecraft.gui.setScreen(source);
 		action.accept(success);
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		textBackground.render(graphics);
 		int offset = font.lineHeight + 1;
 		int lineY = y - offset;
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(0, 0, 200);
+		graphics.nextStratum();
 
 		for (FormattedText line : text) {
 			lineY += offset;
 			if (line == null)
 				continue;
-			graphics.drawString(font, line.getString(), x, lineY, 0xeaeaea, false);
+			graphics.text(font, line.getString(Integer.MAX_VALUE), x, lineY, 0xFFeaeaea, false);
+		}
+	}
+
+	@Override
+	protected void renderWindowBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+		if (source != null) {
+			graphics.extractWithoutMouse(() -> source.extractRenderState(graphics));
+			graphics.nextStratum();
 		}
 
-		poseStack.popPose();
-	}
-
-	@Override
-	protected void renderWindowBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		endFrame();
-
-		source.render(graphics, 0, 0, 10); // zero mouse coords to prevent further tooltips
-
-		prepareFrame();
-
 		graphics.fillGradient(0, 0, this.width, this.height, 0x70101010, 0x80101010);
-	}
-
-
-	@Override
-	protected void prepareFrame() {
-		UIRenderHelper.swapAndBlitColor(minecraft.getMainRenderTarget(), UIRenderHelper.framebuffer);
-		RenderSystem.clear(GL30.GL_STENCIL_BUFFER_BIT | GL30.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+		graphics.nextStratum();
 	}
 
 	@Override
-	protected void endFrame() {
-		UIRenderHelper.swapAndBlitColor(UIRenderHelper.framebuffer, minecraft.getMainRenderTarget());
-	}
-
-	@Override
-	public void resize(@Nonnull Minecraft client, int width, int height) {
-		super.resize(client, width, height);
-		source.resize(client, width, height);
+	public void resize(int width, int height) {
+		super.resize(width, height);
+		if (source != null) {
+			source.resize(width, height);
+		}
 	}
 
 	@Override

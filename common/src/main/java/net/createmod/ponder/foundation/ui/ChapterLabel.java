@@ -6,7 +6,8 @@ import net.createmod.catnip.gui.UIRenderHelper;
 import net.createmod.catnip.gui.widget.AbstractSimiWidget;
 import net.createmod.ponder.foundation.PonderChapter;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class ChapterLabel extends AbstractSimiWidget {
 
@@ -24,20 +25,19 @@ public class ChapterLabel extends AbstractSimiWidget {
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	public void doRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		UIRenderHelper.streak(graphics, 0, getX(), getY() + height / 2, height - 2, width);
-		graphics.drawString(Minecraft.getInstance().font, chapter.getTitle(), getX() + 50,
+		graphics.text(Minecraft.getInstance().font, chapter.getTitle(), getX() + 50,
 			getY() + 20, UIRenderHelper.COLOR_TEXT_ACCENT.getFirst().getRGB());
 
 		button.doRender(graphics, mouseX, mouseY, partialTicks);
-		super.render(graphics, mouseX, mouseY, partialTicks);
 	}
 
 	@Override
-	public void onClick(double x, double y) {
-		if (!button.isMouseOver(x, y))
+	public void onClick(MouseButtonEvent event, boolean doubleClick) {
+		if (!button.isMouseOver(event.x(), event.y()))
 			return;
 
-		button.runCallback(x, y);
+		button.runCallback(event.x(), event.y());
 	}
 }

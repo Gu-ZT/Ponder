@@ -5,10 +5,10 @@ import org.jetbrains.annotations.UnknownNullability;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 
 import net.createmod.catnip.client.render.model.ShadeSeparatedResultConsumer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
 // Modified from https://github.com/Engine-Room/Flywheel/blob/2f67f54c8898d91a48126c3c753eefa6cd224f84/fabric/src/lib/java/dev/engine_room/flywheel/lib/model/baked/MeshEmitter.java
 class MeshEmitter {
@@ -21,9 +21,9 @@ class MeshEmitter {
 	private ShadeSeparatedResultConsumer resultConsumer;
 	private boolean currentShade;
 
-	MeshEmitter(RenderType renderType) {
+	MeshEmitter(RenderType renderType, int bufferSize) {
 		this.renderType = renderType;
-		this.byteBufferBuilder = new ByteBufferBuilder(renderType.bufferSize());
+		this.byteBufferBuilder = new ByteBufferBuilder(bufferSize);
 	}
 
 	public void prepare(ShadeSeparatedResultConsumer resultConsumer) {
@@ -44,10 +44,10 @@ class MeshEmitter {
 
 	private void prepareForGeometry(boolean shade) {
 		if (bufferBuilder == null) {
-			bufferBuilder = new BufferBuilder(byteBufferBuilder, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+			bufferBuilder = new BufferBuilder(byteBufferBuilder, PrimitiveTopology.QUADS, DefaultVertexFormat.BLOCK);
 		} else if (shade != currentShade) {
 			emit();
-			bufferBuilder = new BufferBuilder(byteBufferBuilder, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
+			bufferBuilder = new BufferBuilder(byteBufferBuilder, PrimitiveTopology.QUADS, DefaultVertexFormat.BLOCK);
 		}
 
 		currentShade = shade;

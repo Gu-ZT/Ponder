@@ -1,23 +1,24 @@
 package net.createmod.ponder.foundation;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.gui.element.ScreenElement;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
 
 public class PonderChapter implements ScreenElement {
 
-	private final ResourceLocation id;
-	private final ResourceLocation icon;
+	private final Identifier id;
+	private final Identifier icon;
 
-	private PonderChapter(ResourceLocation id) {
+	private PonderChapter(Identifier id) {
 		this.id = id;
-		icon = ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "textures/ponder/chapter/" + id.getPath() + ".png");
+		icon = Identifier.fromNamespaceAndPath(id.getNamespace(), "textures/ponder/chapter/" + id.getPath() + ".png");
 	}
 
-	public ResourceLocation getId() {
+	public Identifier getId() {
 		return id;
 	}
 
@@ -26,24 +27,17 @@ public class PonderChapter implements ScreenElement {
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int x, int y) {
-		PoseStack ms = graphics.pose();
-		ms.pushPose();
-		RenderSystem.setShaderTexture(0, icon);
-		ms.scale(0.25f, 0.25f, 1);
-		//x and y offset, blit z offset, tex x and y, tex width and height, entire tex sheet width and height
-		graphics.blit(icon, x, y, 0, 0, 0, 64, 64, 64, 64);
-		ms.popPose();
+	public void render(GuiGraphicsExtractor graphics, int x, int y) {
+		Matrix3x2fStack ms = graphics.pose();
+		ms.pushMatrix();
+		ms.scale(0.25f, 0.25f);
+		graphics.blit(GuiPipeline.TEXTURED, icon, x, y, 0, 0, 64, 64, 64, 64);
+		ms.popMatrix();
 	}
 
 	@Deprecated
-	public static PonderChapter of(ResourceLocation id) {
-		/*PonderChapter chapter = PonderRegistry.CHAPTERS.getChapter(id);
-		if (chapter == null) {
-			 chapter = PonderRegistry.CHAPTERS.addChapter(new PonderChapter(id));
-		}
-
-		return chapter;*/
+	@Nullable
+	public static PonderChapter of(Identifier id) {
 		return null;
 	}
 }

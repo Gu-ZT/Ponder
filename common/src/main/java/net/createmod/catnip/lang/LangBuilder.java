@@ -1,22 +1,20 @@
 package net.createmod.catnip.lang;
 
 import java.util.List;
+import java.util.function.Consumer;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
-import joptsimple.internal.Strings;
+import net.createmod.catnip.codecs.CatnipCodecUtils;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 
 public class LangBuilder {
-
 	String namespace;
 	@Nullable
 	MutableComponent component;
@@ -155,20 +153,14 @@ public class LangBuilder {
 	}
 
 	public String json() {
-		return Component.Serializer.toJson(component(), RegistryAccess.EMPTY);
+		return CatnipCodecUtils.encode(ComponentSerialization.CODEC, component()).map(Tag::toString).orElse("");
 	}
 
 	public void sendStatus(Player player) {
-		player.displayClientMessage(component(), true);
+		player.sendOverlayMessage(component());
 	}
 
-	public void sendChat(Player player) {
-		player.displayClientMessage(component(), false);
-	}
-
-	public void addTo(List<? super MutableComponent> tooltip) {
-		tooltip.add(component());
-	}
+	public static final String DEFAULT_SPACE = "    ";
 
 	public void forGoggles(List<? super MutableComponent> tooltip) {
 		forGoggles(tooltip, 0);
@@ -176,19 +168,22 @@ public class LangBuilder {
 
 	public void forGoggles(List<? super MutableComponent> tooltip, int indents) {
 		tooltip.add(new LangBuilder(namespace)
-			.text(Strings.repeat(' ', getIndents(Minecraft.getInstance().font, 4 + indents)))
+			.text(DEFAULT_SPACE)
+			.text(" ".repeat(Math.max(0, indents)))
 			.add(this)
 			.component());
 	}
 
-	public static final float DEFAULT_SPACE_WIDTH = 4.0F; // space width in vanilla's default font
+	public void sendChat(Player player) {
+		player.sendSystemMessage(component());
+	}
 
-	static int getIndents(Font font, int defaultIndents) {
-		int spaceWidth = font.width(" ");
-		if (DEFAULT_SPACE_WIDTH == spaceWidth) {
-			return defaultIndents;
-		}
-		return Mth.ceil(DEFAULT_SPACE_WIDTH * defaultIndents / spaceWidth);
+	public void addTo(List<? super MutableComponent> tooltip) {
+		tooltip.add(component());
+	}
+
+	public void addTo(Consumer<Component> tooltip) {
+		tooltip.accept(component());
 	}
 
 	//
@@ -206,5 +201,4 @@ public class LangBuilder {
 				args[i] = cb.component();
 		return args;
 	}
-
 }

@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
@@ -30,7 +30,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.block.Block;
@@ -40,7 +40,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 public class PonderSceneRegistry implements SceneRegistryAccess {
 
 	private final PonderLocalization localization;
-	private final Multimap<ResourceLocation, StoryBoardEntry> scenes;
+	private final Multimap<Identifier, StoryBoardEntry> scenes;
 
 	private boolean allowRegistration = true;
 
@@ -66,19 +66,19 @@ public class PonderSceneRegistry implements SceneRegistryAccess {
 	//
 
 	@Override
-	public Collection<Map.Entry<ResourceLocation, StoryBoardEntry>> getRegisteredEntries() {
+	public Collection<Map.Entry<Identifier, StoryBoardEntry>> getRegisteredEntries() {
 		return scenes.entries();
 	}
 
 	@Override
-	public boolean doScenesExistForId(ResourceLocation id) {
+	public boolean doScenesExistForId(Identifier id) {
 		return scenes.containsKey(id);
 	}
 
 	//
 
 	@Override
-	public List<PonderScene> compile(ResourceLocation id) {
+	public List<PonderScene> compile(Identifier id) {
 		if (PonderIndex.editingModeActive())
 			PonderIndex.reload();
 
@@ -102,7 +102,7 @@ public class PonderSceneRegistry implements SceneRegistryAccess {
 		for (StoryBoardEntry storyBoard : entries) {
 			StructureTemplate activeTemplate = loadSchematic(storyBoard.getSchematicLocation());
 			PonderLevel level = new PonderLevel(BlockPos.ZERO, Minecraft.getInstance().level);
-			activeTemplate.placeInWorld(level, BlockPos.ZERO, BlockPos.ZERO, new StructurePlaceSettings(), level.random,
+			activeTemplate.placeInWorld(level, BlockPos.ZERO, BlockPos.ZERO, new StructurePlaceSettings(), level.getRandom(),
 				Block.UPDATE_CLIENTS);
 			level.createBackup();
 			PonderScene scene = compileScene(localization, storyBoard, level);
@@ -121,14 +121,14 @@ public class PonderSceneRegistry implements SceneRegistryAccess {
 		return scene;
 	}
 
-	public static StructureTemplate loadSchematic(ResourceLocation location) {
+	public static StructureTemplate loadSchematic(Identifier location) {
 		return loadSchematic(Minecraft.getInstance().getResourceManager(), location);
 	}
 
-	public static StructureTemplate loadSchematic(ResourceManager resourceManager, ResourceLocation location) {
+	public static StructureTemplate loadSchematic(ResourceManager resourceManager, Identifier location) {
 		String namespace = location.getNamespace();
 		String path = "ponder/" + location.getPath() + ".nbt";
-		ResourceLocation location1 = ResourceLocation.fromNamespaceAndPath(namespace, path);
+		Identifier location1 = Identifier.fromNamespaceAndPath(namespace, path);
 
 		Optional<Resource> optionalResource = resourceManager.getResource(location1);
 		if (optionalResource.isEmpty()) {
@@ -148,11 +148,8 @@ public class PonderSceneRegistry implements SceneRegistryAccess {
 	}
 
 	public static StructureTemplate loadSchematic(InputStream resourceStream) throws IOException {
-		StructureTemplate t = new StructureTemplate();
 		DataInputStream stream = new DataInputStream(new BufferedInputStream(new GZIPInputStream(resourceStream)));
 		CompoundTag nbt = NbtIo.read(stream, NbtAccounter.create(0x20000000L));
-		//t.load(Minecraft.getInstance().level.holderLookup(Registries.BLOCK), nbt);
-		t.load(BuiltInRegistries.BLOCK.asLookup(), nbt);
-		return t;
+		return StructureTemplate.load(BuiltInRegistries.BLOCK, nbt);
 	}
 }

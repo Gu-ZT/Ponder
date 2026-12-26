@@ -3,16 +3,13 @@ package net.createmod.catnip.gui;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.annotation.Nullable;
-
 import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.apache.commons.lang3.mutable.MutableInt;
-import org.joml.Matrix4f;
-import org.lwjgl.glfw.GLFW;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.data.Couple;
@@ -22,8 +19,9 @@ import net.createmod.catnip.lang.Lang;
 import net.createmod.catnip.theme.Color;
 import net.createmod.ponder.enums.PonderGuiTextures;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
@@ -88,15 +86,8 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 		} else {
 			backTrack.showing(PonderGuiTextures.ICON_DISABLE);
 		}
-
 	}
 
-	/**
-	 * Called when {@code this} represents the previous screen to
-	 * initialize the {@code backTrack} icon of the current screen.
-	 *
-	 * @param backTrack The backTrack button of the current screen.
-	 */
 	protected abstract void initBackTrackIcon(BoxWidget backTrack);
 
 	protected Component backTrackingComponent() {
@@ -112,55 +103,47 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-//		renderZeloBreadcrumbs(ms, mouseX, mouseY, partialTicks);
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		if (backTrack == null)
 			return;
-
-		PoseStack poseStack = graphics.pose();
 
 		int x = (int) Mth.lerp(arrowAnimation.getValue(partialTicks), -9, 21);
 		int maxX = backTrack.getX() + backTrack.getWidth();
 		Couple<Color> colors = COLOR_NAV_ARROW;
 
-		poseStack.pushPose();
-		poseStack.translate(0, 0, -300);
 		if (x + 30 < backTrack.getX())
 			UIRenderHelper.breadcrumbArrow(graphics, x + 30, height - 51, 0, maxX - (x + 30), 20, 5, colors);
 
 		UIRenderHelper.breadcrumbArrow(graphics, x, height - 51, 0, 30, 20, 5, colors);
 		UIRenderHelper.breadcrumbArrow(graphics, x - 30, height - 51, 0, 30, 20, 5, colors);
-		poseStack.popPose();
 
-		poseStack.pushPose();
-		poseStack.translate(0, 0, 500);
-		if (backTrack.isHoveredOrFocused()) {
+		if (backTrack.isHighlighted()) {
 			Component component = backTrackingComponent();
-			graphics.drawString(font, component, 41 - font.width(component) / 2, height - 16, UIRenderHelper.COLOR_TEXT_DARKER.getFirst().getRGB(), false);
+			graphics.text(font, component, 41 - font.width(component) / 2, height - 16,
+				UIRenderHelper.COLOR_TEXT_DARKER.getFirst().getRGB(), false);
 			if (Mth.equal(arrowAnimation.getValue(), arrowAnimation.getChaseTarget())) {
 				arrowAnimation.setValue(1);
-				arrowAnimation.setValue(1);// called twice to also set the previous value to 1
+				arrowAnimation.setValue(1);
 			}
 		}
-		poseStack.popPose();
 	}
 
 	@Override
-	public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+	public void extractBackground(GuiGraphicsExtractor guiGraphics) {
 		if (!isCurrentlyRenderingPreviousScreen())
-			super.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
+			super.extractBackground(guiGraphics);
 	}
 
 	@Override
-	protected void renderWindowBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindowBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		if (transition.getChaseTarget() == 0 || transition.settled()) {
-			renderBackground(graphics, mouseX, mouseY, partialTicks);
+			extractBackground(graphics);
 			return;
 		}
 
-		renderBackground(graphics, mouseX, mouseY, partialTicks);
+		extractBackground(graphics);
 
-		PoseStack ms = graphics.pose();
+		Matrix3x2fStack ms = graphics.pose();
 
 		Window window = minecraft.getWindow();
 		float guiScaledWidth = window.getGuiScaledWidth();
@@ -170,18 +153,9 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 		float tValue = transition.getValue(partialTicks);
 		float tValueAbsolute = Math.abs(tValue);
 
-		// draw last screen into buffer
 		if (lastScreen != null && lastScreen != this && !transition.settled()) {
 			currentlyRenderingPreviousScreen = true;
-			ms.pushPose();
-			UIRenderHelper.framebuffer.clear(Minecraft.ON_OSX);
-			UIRenderHelper.framebuffer.bindWrite(true);
-			lastScreen.render(graphics, 0, 0, partialTicks);
-
-			ms.popPose();
-
-			ms.pushPose();
-			minecraft.getMainRenderTarget().bindWrite(true);
+			ms.pushMatrix();
 
 			int dpx = (int) (guiScaledWidth / 2);
 			int dpy = (int) (guiScaledHeight / 2);
@@ -190,42 +164,32 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 				dpy = navigableScreen.depthPointY;
 			}
 
-			float scale = 1 + (0.2f * tValue);
+			float lastScale = 1 + (0.2f * tValue);
+			ms.translate(dpx, dpy);
+			ms.scale(lastScale, lastScale);
+			ms.translate(-dpx, -dpy);
 
-			RenderSystem.enableBlend();
-			RenderSystem.defaultBlendFunc();
-			Matrix4f matrix4f = new Matrix4f().setOrtho(0.0F, guiScaledWidth, guiScaledHeight, 0.0F, 1000.0F, 3000.0F);
-			PoseStack poseStack2 = new PoseStack();
-			poseStack2.last().pose().set(matrix4f);
-			poseStack2.translate(dpx, dpy, 0);
-			poseStack2.scale(scale, scale, 1);
-			poseStack2.translate(-dpx, -dpy, 0);
-
-
-			UIRenderHelper.drawFramebuffer(poseStack2, 1f - tValueAbsolute);
-			RenderSystem.disableBlend();
-			ms.popPose();
+			graphics.extractWithoutMouse(() -> lastScreen.extractRenderState(graphics));
+			ms.popMatrix();
+			graphics.nextStratum();
 			currentlyRenderingPreviousScreen = false;
 		}
 
-		// modify current screen as well
 		float scale = tValue > 0 ? 1 - 0.5f * (1 - tValueAbsolute) : 1 + .5f * (1 - tValueAbsolute);
 		int dpx = (int) (guiScaledWidth / 2);
-		//dpx = depthPointX;
 		int dpy = (int) (guiScaledHeight / 2);
-		//dpy = depthPointY;
-		ms.translate(dpx, dpy, 0);
-		ms.scale(scale, scale, 1);
-		ms.translate(-dpx, -dpy, 0);
+		ms.translate(dpx, dpy);
+		ms.scale(scale, scale);
+		ms.translate(-dpx, -dpy);
 	}
 
 	@Override
-	public boolean keyPressed(int code, int p_keyPressed_2_, int p_keyPressed_3_) {
-		if (code == GLFW.GLFW_KEY_BACKSPACE) {
+	public boolean keyPressed(KeyEvent event) {
+		if (event.key() == InputConstants.KEY_BACKSPACE) {
 			ScreenOpener.openPreviousScreen(this, null);
 			return true;
 		}
-		return super.keyPressed(code, p_keyPressed_2_, p_keyPressed_3_);
+		return super.keyPressed(event);
 	}
 
 	public void centerScalingOn(int x, int y) {
@@ -235,8 +199,8 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 
 	public void centerScalingOnMouse() {
 		Window w = minecraft.getWindow();
-		double mouseX = minecraft.mouseHandler.xpos() * w.getGuiScaledWidth() / w.getScreenWidth();
-		double mouseY = minecraft.mouseHandler.ypos() * w.getGuiScaledHeight() / w.getScreenHeight();
+		double mouseX = minecraft.mouseHandler.getScaledXPos(w);
+		double mouseY = minecraft.mouseHandler.getScaledYPos(w);
 		centerScalingOn((int) mouseX, (int) mouseY);
 	}
 
@@ -247,12 +211,12 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 	public void shareContextWith(NavigatableSimiScreen other) {
 	}
 
-	protected void renderZeloBreadcrumbs(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderZeloBreadcrumbs(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		List<Screen> history = ScreenOpener.getScreenHistory();
 		if (history.isEmpty())
 			return;
 
-		history.add(0, minecraft.screen);
+		history.add(0, minecraft.gui.screen());
 		int spacing = 20;
 
 		List<String> names = new ArrayList<>();
@@ -271,33 +235,29 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 		if (x.getValue() < 25)
 			x.setValue(25);
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(0, 0, 600);
+		graphics.nextStratum();
 		names.forEach(s -> {
 			int sWidth = font.width(s);
 			UIRenderHelper.breadcrumbArrow(graphics, x.getValue(), y.getValue(), 0, sWidth + spacing, 14, spacing / 2,
 				new Color(0xdd101010), new Color(0x44101010));
-			graphics.drawString(font, s, x.getValue() + 5, y.getValue() + 3, first.getValue() ? 0xffeeffee : 0xffddeeff);
+			graphics.text(font, s, x.getValue() + 5, y.getValue() + 3, first.getValue() ? 0xffeeffee : 0xffddeeff);
 			first.setFalse();
 
 			x.add(sWidth + spacing);
 		});
-		poseStack.popPose();
 	}
 
 	public static boolean isCurrentlyRenderingPreviousScreen() {
 		return currentlyRenderingPreviousScreen;
 	}
 
-	private static String screenTitle(Screen screen) {
-		if (screen instanceof NavigatableSimiScreen)
-			return ((NavigatableSimiScreen) screen).getBreadcrumbTitle();
+	private static String screenTitle(@Nullable Screen screen) {
+		if (screen instanceof NavigatableSimiScreen nav)
+			return nav.getBreadcrumbTitle();
 		return "<";
 	}
 
 	protected String getBreadcrumbTitle() {
-		return this.getClass()
-			.getSimpleName();
+		return this.getClass().getSimpleName();
 	}
 }

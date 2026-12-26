@@ -17,7 +17,6 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class VoxelShaper {
-
 	private final Map<Direction, VoxelShape> shapes = new HashMap<>();
 
 	public VoxelShape get(Direction direction) {
@@ -140,5 +139,4 @@ public class VoxelShaper {
 			return new Vec3(0, -horizontalAngleFromDirection(direction), 0);
 		}
 	}
-
 }

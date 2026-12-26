@@ -7,22 +7,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.data.Pair;
 import net.createmod.ponder.api.registration.StoryBoardEntry;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class PonderChapterRegistry {
 
-	private final Map<ResourceLocation, Pair<PonderChapter, List<StoryBoardEntry>>> chapters;
+	private final Map<Identifier, Pair<PonderChapter, List<StoryBoardEntry>>> chapters;
 
 	public PonderChapterRegistry() {
 		chapters = new HashMap<>();
 	}
 
-	PonderChapter addChapter(@Nonnull PonderChapter chapter) {
+	PonderChapter addChapter(PonderChapter chapter) {
 		synchronized (chapters) {
 			chapters.put(chapter.getId(), Pair.of(chapter, new ArrayList<>()));
 		}
@@ -30,7 +29,7 @@ public class PonderChapterRegistry {
 	}
 
 	@Nullable
-	PonderChapter getChapter(ResourceLocation id) {
+	PonderChapter getChapter(Identifier id) {
 		Pair<PonderChapter, List<StoryBoardEntry>> pair = chapters.get(id);
 		if (pair == null)
 			return null;
@@ -38,7 +37,7 @@ public class PonderChapterRegistry {
 		return pair.getFirst();
 	}
 
-	public void addStoriesToChapter(@Nonnull PonderChapter chapter, StoryBoardEntry... entries) {
+	public void addStoriesToChapter(PonderChapter chapter, StoryBoardEntry... entries) {
 		List<StoryBoardEntry> entryList = chapters.get(chapter.getId()).getSecond();
 		synchronized (entryList) {
 			Collections.addAll(entryList, entries);

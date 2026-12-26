@@ -2,8 +2,7 @@ package net.createmod.catnip.codecs.stream;
 
 import java.util.function.Function;
 
-import org.jetbrains.annotations.NotNull;
-
+import dev.anvilcraft.lib.v2.codec.StreamCodecUtil;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,24 +22,27 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public interface CatnipStreamCodecs {
 	StreamCodec<ByteBuf, Character> CHAR = new StreamCodec<>() {
-		public @NotNull Character decode(ByteBuf buffer) {
+		@Override
+		public Character decode(ByteBuf buffer) {
 			return buffer.readChar();
 		}
 
-		public void encode(ByteBuf buffer, @NotNull Character value) {
+		@Override
+		public void encode(ByteBuf buffer, Character value) {
 			buffer.writeChar(value);
 		}
 	};
 
 	StreamCodec<ByteBuf, Vec3> VEC3 = new StreamCodec<>() {
 		@Override
-		public @NotNull Vec3 decode(ByteBuf buffer) {
+		public Vec3 decode(ByteBuf buffer) {
 			return new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
 		}
 
@@ -54,7 +56,7 @@ public interface CatnipStreamCodecs {
 
 	StreamCodec<ByteBuf, Vec3i> VEC3I = new StreamCodec<>() {
 		@Override
-		public @NotNull Vec3i decode(ByteBuf buffer) {
+		public Vec3i decode(ByteBuf buffer) {
 			return new Vec3i(buffer.readInt(), buffer.readInt(), buffer.readInt());
 		}
 
@@ -66,29 +68,22 @@ public interface CatnipStreamCodecs {
 		}
 	};
 
-	StreamCodec<FriendlyByteBuf, ListTag> COMPOUND_LIST_TAG = new StreamCodec<>() {
-		@Override
-		public @NotNull ListTag decode(FriendlyByteBuf buffer) {
-			return buffer.readCollection(size -> new ListTag(), COMPOUND_AS_TAG);
-		}
+	StreamCodec<ByteBuf, Tag> COMPOUND_AS_TAG = ByteBufCodecs.COMPOUND_TAG.map(Function.identity(), tag -> (CompoundTag) tag);
 
-		@Override
-		public void encode(FriendlyByteBuf buffer, ListTag value) {
-			buffer.writeCollection(value, COMPOUND_AS_TAG);
-		}
-	};
+	StreamCodec<ByteBuf, ListTag> COMPOUND_LIST_TAG = ByteBufCodecs.collection(size -> new ListTag(), COMPOUND_AS_TAG);
 
 	StreamCodec<RegistryFriendlyByteBuf, Holder<Fluid>> HOLDER_FLUID = ByteBufCodecs.holderRegistry(Registries.FLUID);
 	StreamCodec<RegistryFriendlyByteBuf, Fluid> FLUID = ByteBufCodecs.registry(Registries.FLUID);
 
-	StreamCodec<ByteBuf, Tag> COMPOUND_AS_TAG = ByteBufCodecs.COMPOUND_TAG.map(Function.identity(), tag -> (CompoundTag) tag);
-	StreamCodec<ByteBuf, BlockState> BLOCK_STATE = ByteBufCodecs.idMapper(Block.BLOCK_STATE_REGISTRY);
+	StreamCodec<ByteBuf, BlockState> BLOCK_STATE = StreamCodec.of(
+		StreamCodecUtil.BLOCK_STATE::encode,
+		StreamCodecUtil.BLOCK_STATE::decode
+	);
 	StreamCodec<ByteBuf, BlockPos> NULLABLE_BLOCK_POS = CatnipStreamCodecBuilders.nullable(BlockPos.STREAM_CODEC);
 	StreamCodec<ByteBuf, Direction.Axis> AXIS = CatnipStreamCodecBuilders.ofEnum(Direction.Axis.class);
 	StreamCodec<ByteBuf, Rotation> ROTATION = CatnipStreamCodecBuilders.ofEnum(Rotation.class);
 	StreamCodec<ByteBuf, Mirror> MIRROR = CatnipStreamCodecBuilders.ofEnum(Mirror.class);
 
-	// optimization: 2 values, use bool instead of ofEnum
 	StreamCodec<ByteBuf, InteractionHand> HAND = ByteBufCodecs.BOOL.map(
 		value -> value ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND,
 		hand -> hand == InteractionHand.MAIN_HAND
@@ -103,5 +98,15 @@ public interface CatnipStreamCodecs {
 		(miss, location, direction, blockPos, isInside) ->
 			miss ? BlockHitResult.miss(location, direction, blockPos) :
 				new BlockHitResult(location, direction, blockPos, isInside)
+	);
+
+	StreamCodec<ByteBuf, AABB> AABB_STREAM_CODEC = StreamCodec.composite(
+		ByteBufCodecs.DOUBLE, i -> i.minX,
+		ByteBufCodecs.DOUBLE, i -> i.minY,
+		ByteBufCodecs.DOUBLE, i -> i.minZ,
+		ByteBufCodecs.DOUBLE, i -> i.maxX,
+		ByteBufCodecs.DOUBLE, i -> i.maxY,
+		ByteBufCodecs.DOUBLE, i -> i.maxZ,
+		AABB::new
 	);
 }

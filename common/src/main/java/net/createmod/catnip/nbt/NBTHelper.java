@@ -6,8 +6,9 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
+import net.createmod.catnip.lang.Lang;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Vec3i;
@@ -15,36 +16,26 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Unit;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 
 public class NBTHelper {
-
 	public static void putMarker(CompoundTag nbt, String marker) {
-		nbt.putBoolean(marker, true);
-	}
-
-	// Backwards compatible with 1.20
-	public static BlockPos readBlockPos(CompoundTag nbt, String key) {
-		Optional<BlockPos> pos = NbtUtils.readBlockPos(nbt, key);
-		if (pos.isPresent())
-			return pos.get();
-		CompoundTag oldTag = nbt.getCompound(key);
-		return new BlockPos(oldTag.getInt("X"), oldTag.getInt("Y"), oldTag.getInt("Z"));
+		nbt.store(marker, Unit.CODEC, Unit.INSTANCE);
 	}
 
 	public static <T extends Enum<?>> T readEnum(CompoundTag nbt, String key, Class<T> enumClass) {
 		T[] enumConstants = enumClass.getEnumConstants();
 		if (enumConstants == null)
 			throw new IllegalArgumentException("Non-Enum class passed to readEnum: " + enumClass.getName());
-		if (nbt.contains(key, Tag.TAG_STRING)) {
-			String name = nbt.getString(key);
+		if (nbt.contains(key)) {
+			String name = nbt.getStringOr(key, "");
 			for (T t : enumConstants) {
-				if (t.name()
-					.equals(name))
+				if (t.name().equals(name))
 					return t;
 			}
 		}
@@ -53,6 +44,22 @@ public class NBTHelper {
 
 	public static <T extends Enum<?>> void writeEnum(CompoundTag nbt, String key, T enumConstant) {
 		nbt.putString(key, enumConstant.name());
+	}
+
+	public static BlockPos readBlockPos(CompoundTag nbt, String key) {
+		Optional<BlockPos> pos = nbt.read(key, BlockPos.CODEC);
+		if (pos.isPresent())
+			return pos.get();
+		CompoundTag oldTag = nbt.getCompoundOrEmpty(key);
+		return new BlockPos(
+			oldTag.getIntOr("X", 0),
+			oldTag.getIntOr("Y", 0),
+			oldTag.getIntOr("Z", 0)
+		);
+	}
+
+	public static void writeBlockPos(CompoundTag nbt, String key, BlockPos pos) {
+		nbt.store(key, BlockPos.CODEC, pos);
 	}
 
 	public static <T> ListTag writeCompoundList(Iterable<T> list, Function<T, CompoundTag> serializer) {
@@ -68,26 +75,41 @@ public class NBTHelper {
 
 	public static <T> List<T> readCompoundList(ListTag listNBT, Function<CompoundTag, T> deserializer) {
 		List<T> list = new ArrayList<>(listNBT.size());
-		listNBT.forEach(inbt -> list.add(deserializer.apply((CompoundTag) inbt)));
+		for (int i = 0; i < listNBT.size(); i++) {
+			listNBT.getCompound(i).ifPresent(tag -> list.add(deserializer.apply(tag)));
+		}
 		return list;
 	}
 
 	public static void iterateCompoundList(ListTag listNBT, Consumer<CompoundTag> consumer) {
-		listNBT.forEach(inbt -> consumer.accept((CompoundTag) inbt));
+		for (int i = 0; i < listNBT.size(); i++) {
+			listNBT.getCompound(i).ifPresent(consumer);
+		}
 	}
 
 	public static ListTag writeItemList(Iterable<ItemStack> stacks, HolderLookup.Provider registries) {
-		ListTag listNBT = new ListTag();
-		for (ItemStack stack : stacks)
-			listNBT.add(stack.saveOptional(registries));
-		return listNBT;
+		var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+		return writeCompoundList(stacks, stack -> {
+			CompoundTag tag = new CompoundTag();
+			if (!stack.isEmpty()) {
+				ItemStack.OPTIONAL_CODEC.encodeStart(ops, stack).result()
+					.ifPresent(encoded -> {
+						if (encoded instanceof CompoundTag ct) {
+							tag.merge(ct);
+						}
+					});
+			}
+			return tag;
+		});
 	}
 
 	public static List<ItemStack> readItemList(ListTag stacks, HolderLookup.Provider registries) {
-		List<ItemStack> list = new ArrayList<>();
-		for (int i = 0; i < stacks.size(); i++)
-			list.add(i, ItemStack.parseOptional(registries, stacks.getCompound(i)));
-		return list;
+		var ops = registries.createSerializationContext(NbtOps.INSTANCE);
+		return readCompoundList(stacks, tag -> {
+			if (tag.isEmpty())
+				return ItemStack.EMPTY;
+			return ItemStack.OPTIONAL_CODEC.parse(ops, tag).result().orElse(ItemStack.EMPTY);
+		});
 	}
 
 	public static ListTag writeAABB(AABB bb) {
@@ -102,11 +124,13 @@ public class NBTHelper {
 	}
 
 	@Nullable
-	public static AABB readAABB(ListTag bbTag) {
-		if (bbTag.isEmpty())
+	public static AABB readAABB(@Nullable ListTag bbtag) {
+		if (bbtag == null || bbtag.isEmpty())
 			return null;
-		return new AABB(bbTag.getFloat(0), bbTag.getFloat(1), bbTag.getFloat(2), bbTag.getFloat(3),
-			bbTag.getFloat(4), bbTag.getFloat(5));
+		return new AABB(
+			bbtag.getFloatOr(0, 0), bbtag.getFloatOr(1, 0), bbtag.getFloatOr(2, 0),
+			bbtag.getFloatOr(3, 0), bbtag.getFloatOr(4, 0), bbtag.getFloatOr(5, 0)
+		);
 	}
 
 	public static ListTag writeVec3i(Vec3i vec) {
@@ -118,7 +142,23 @@ public class NBTHelper {
 	}
 
 	public static Vec3i readVec3i(ListTag tag) {
-		return new Vec3i(tag.getInt(0), tag.getInt(1), tag.getInt(2));
+		return new Vec3i(tag.getIntOr(0, 0), tag.getIntOr(1, 0), tag.getIntOr(2, 0));
+	}
+
+	public static void writeResourceLocation(CompoundTag nbt, String key, Identifier location) {
+		nbt.putString(key, location.toString());
+	}
+
+	public static Identifier readResourceLocation(CompoundTag nbt, String key) {
+		return Identifier.parse(nbt.getStringOr(key, "minecraft:empty"));
+	}
+
+	public static void writeIdentifier(CompoundTag nbt, String key, Identifier location) {
+		nbt.putString(key, location.toString());
+	}
+
+	public static Identifier readIdentifier(CompoundTag nbt, String key) {
+		return Identifier.parse(nbt.getStringOr(key, "minecraft:empty"));
 	}
 
 	public static Tag getINBT(CompoundTag nbt, String id) {
@@ -135,15 +175,10 @@ public class NBTHelper {
 	}
 
 	public static int intFromCompound(CompoundTag compoundTag) {
-		return compoundTag.getInt("V");
+		return compoundTag.getIntOr("V", 0);
 	}
 
-	public static void writeResourceLocation(CompoundTag nbt, String key, ResourceLocation location) {
-		nbt.putString(key, location.toString());
+	public static String makeString(Enum<?> e) {
+		return Lang.asId(e.name());
 	}
-
-	public static ResourceLocation readResourceLocation(CompoundTag nbt, String key) {
-		return ResourceLocation.parse(nbt.getString(key));
-	}
-
 }

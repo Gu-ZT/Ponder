@@ -7,77 +7,81 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import dev.engine_room.flywheel.lib.transform.TransformStack;
 import net.createmod.catnip.theme.Color;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.level.BlockAndLightGetter;
 
-@SuppressWarnings({"UnusedReturnValue", "unused", "unchecked"})
 public interface SuperByteBuffer extends TransformStack<SuperByteBuffer> {
-
 	static int maxLight(int packedLight1, int packedLight2) {
-		int blockLight1 = LightTexture.block(packedLight1);
-		int skyLight1 = LightTexture.sky(packedLight1);
-		int blockLight2 = LightTexture.block(packedLight2);
-		int skyLight2 = LightTexture.sky(packedLight2);
-		return LightTexture.pack(Math.max(blockLight1, blockLight2), Math.max(skyLight1, skyLight2));
+		int blockLight1 = LightCoordsUtil.block(packedLight1);
+		int skyLight1 = LightCoordsUtil.sky(packedLight1);
+		int blockLight2 = LightCoordsUtil.block(packedLight2);
+		int skyLight2 = LightCoordsUtil.sky(packedLight2);
+		return LightCoordsUtil.pack(Math.max(blockLight1, blockLight2), Math.max(skyLight1, skyLight2));
 	}
 
 	void renderInto(PoseStack ms, VertexConsumer consumer);
+
+	default void renderInto(PoseStack.Pose pose, VertexConsumer consumer) {
+		PoseStack ms = new PoseStack();
+		ms.last().pose().set(pose.pose());
+		ms.last().normal().set(pose.normal());
+		renderInto(ms, consumer);
+	}
+
+	default void submitInto(PoseStack ms, SubmitNodeCollector collector, RenderType renderType) {
+		collector.submitCustomGeometry(ms, renderType, this::renderInto);
+	}
 
 	boolean isEmpty();
 
 	PoseStack getTransforms();
 
-	<Self extends SuperByteBuffer> Self reset();
+	@Override
+	SuperByteBuffer pushPose();
 
-	<Self extends SuperByteBuffer> Self color(int color);
+	@Override
+	SuperByteBuffer popPose();
 
-	<Self extends SuperByteBuffer> Self color(int r, int g, int b, int a);
+	SuperByteBuffer reset();
 
-	<Self extends SuperByteBuffer> Self disableDiffuse();
+	SuperByteBuffer color(int color);
 
-	<Self extends SuperByteBuffer> Self shiftUV(SpriteShiftEntry entry);
+	SuperByteBuffer color(int r, int g, int b, int a);
 
-	<Self extends SuperByteBuffer> Self shiftUVScrolling(SpriteShiftEntry entry, float scrollU, float scrollV);
+	SuperByteBuffer color(float r, float g, float b, float a);
 
-	<Self extends SuperByteBuffer> Self shiftUVtoSheet(SpriteShiftEntry entry, float uTarget, float vTarget, int sheetSize);
-
-	<Self extends SuperByteBuffer> Self overlay(int overlay);
-
-	<Self extends SuperByteBuffer> Self light(int packedLight);
-
-	/**
-	 * Indicate that this buffer should look up the light coordinates in the level.
-	 */
-	<Self extends SuperByteBuffer> Self useLevelLight(BlockAndTintGetter level);
-
-	/**
-	 * Indicate that this buffer should look up the light coordinates in the level.
-	 * Light Positions will be transformed by the passed Matrix before the lookup.
-	 */
-	<Self extends SuperByteBuffer> Self useLevelLight(BlockAndTintGetter level, Matrix4f lightTransform);
-
-	//
-
-	default void delete() {
+	default SuperByteBuffer color(Color color) {
+		return this.color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha());
 	}
 
-	default <Self extends SuperByteBuffer> Self rotate(Direction.Axis axis, float radians) {
-		return (Self) rotate(radians, axis);
-	}
+	SuperByteBuffer disableDiffuse();
 
-	default <Self extends SuperByteBuffer> Self color(Color color) {
-		return this.color(
-			color.getRed(),
-			color.getGreen(),
-			color.getBlue(),
-			color.getAlpha()
-		);
-	}
+	SuperByteBuffer shiftUV(SpriteShiftEntry entry);
 
-	default <Self extends SuperByteBuffer> Self shiftUVScrolling(SpriteShiftEntry entry, float scrollV) {
+	SuperByteBuffer shiftUVScrolling(SpriteShiftEntry entry, float scrollU, float scrollV);
+
+	default SuperByteBuffer shiftUVScrolling(SpriteShiftEntry entry, float scrollV) {
 		return this.shiftUVScrolling(entry, 0, scrollV);
 	}
+
+	SuperByteBuffer shiftUVtoSheet(SpriteShiftEntry entry, float uTarget, float vTarget, int sheetSize);
+
+	SuperByteBuffer overlay(int overlay);
+
+	SuperByteBuffer light(int packedLight);
+
+	SuperByteBuffer useLevelLight(BlockAndLightGetter level);
+
+	SuperByteBuffer useLevelLight(BlockAndLightGetter level, Matrix4f lightTransform);
+
+	default SuperByteBuffer rotate(Direction.Axis axis, float radians) {
+		return rotate(radians, axis);
+	}
+
+	default void delete() {}
 
 	@FunctionalInterface
 	interface SpriteShiftFunc {

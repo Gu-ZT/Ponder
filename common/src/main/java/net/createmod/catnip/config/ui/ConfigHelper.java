@@ -13,8 +13,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
@@ -40,7 +39,7 @@ public class ConfigHelper {
 			.expireAfterAccess(5, TimeUnit.MINUTES)
 			.build(new CacheLoader<>() {
 				@Override
-				public EnumMap<ModConfig.Type, ModConfig> load(@Nonnull String key) {
+				public EnumMap<ModConfig.Type, ModConfig> load(String key) {
 					return findModConfigsUncached(key);
 				}
 			});
@@ -155,9 +154,15 @@ public class ConfigHelper {
 			}
 			String[] split = p.split("\\.");
 			try {
-				cp.type = ModConfig.Type.valueOf(split[0].toUpperCase(Locale.ROOT));
+				String typeStr = split[0].toUpperCase(Locale.ROOT);
+				if ("COMMON".equals(typeStr)) {
+					typeStr = "LOCAL";
+				} else if ("SERVER".equals(typeStr)) {
+					typeStr = "SYNCED";
+				}
+				cp.type = ModConfig.Type.valueOf(typeStr);
 			} catch (Exception e) {
-				throw new IllegalArgumentException("path must start with either 'client.', 'common.' or 'server.'");
+				throw new IllegalArgumentException("path must start with either 'client.', 'local.'/'common.' or 'server.'");
 			}
 
 			cp.path = new String[split.length - 1];

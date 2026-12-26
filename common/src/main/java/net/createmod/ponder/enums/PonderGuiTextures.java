@@ -7,8 +7,9 @@ import net.createmod.catnip.gui.element.ScreenElement;
 import net.createmod.catnip.render.ColoredRenderable;
 import net.createmod.catnip.theme.Color;
 import net.createmod.ponder.Ponder;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
 
 public enum PonderGuiTextures implements TextureSheetSegment, ScreenElement, ColoredRenderable {
 
@@ -49,7 +50,7 @@ public enum PonderGuiTextures implements TextureSheetSegment, ScreenElement, Col
 
 	;
 
-	public final ResourceLocation location;
+	public final Identifier location;
 	private final int width;
 	private final int height;
 	private final int startX;
@@ -70,7 +71,7 @@ public enum PonderGuiTextures implements TextureSheetSegment, ScreenElement, Col
 	}
 
 	PonderGuiTextures(String namespace, String location, int startX, int startY, int width, int height, int sheetWidth, int sheetHeight) {
-		this.location = ResourceLocation.fromNamespaceAndPath(namespace, "textures/gui/" + location + ".png");
+		this.location = Identifier.fromNamespaceAndPath(namespace, "textures/gui/" + location + ".png");
 		this.width = width;
 		this.height = height;
 		this.startX = startX;
@@ -80,18 +81,17 @@ public enum PonderGuiTextures implements TextureSheetSegment, ScreenElement, Col
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int x, int y) {
-		graphics.blit(getLocation(), x, y, 0, startX, startY, width, height, sheetWidth, sheetHeight);
+	public void render(GuiGraphicsExtractor graphics, int x, int y) {
+		graphics.blit(GuiPipeline.TEXTURED, getLocation(), x, y, startX, startY, width, height, sheetWidth, sheetHeight);
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int x, int y, Color c) {
-		bind();
-		UIRenderHelper.drawColoredTexture(graphics, c, x, y, startX, startY, width, height);
+	public void render(GuiGraphicsExtractor graphics, int x, int y, Color c) {
+		UIRenderHelper.drawColoredTexture(graphics, getLocation(), c, x, y, startX, startY, width, height, sheetWidth, sheetHeight);
 	}
 
 	@Override
-	public ResourceLocation getLocation() {
+	public Identifier getLocation() {
 		return location;
 	}
 

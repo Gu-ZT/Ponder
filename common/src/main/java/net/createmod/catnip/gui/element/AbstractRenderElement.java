@@ -1,13 +1,11 @@
 package net.createmod.catnip.gui.element;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public abstract class AbstractRenderElement implements RenderElement {
-
-	public static RenderElement EMPTY = new AbstractRenderElement() {
+	public static final RenderElement EMPTY = new AbstractRenderElement() {
 		@Override
-		public void render(GuiGraphics graphics) {
-		}
+		public void render(GuiGraphicsExtractor graphics) {}
 	};
 
 	protected int width = 16, height = 16;
@@ -15,34 +13,34 @@ public abstract class AbstractRenderElement implements RenderElement {
 	protected float alpha = 1f;
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <T extends RenderElement> T at(float x, float y) {
 		this.x = x;
 		this.y = y;
-		//noinspection unchecked
 		return (T) this;
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <T extends RenderElement> T at(float x, float y, float z) {
 		this.x = x;
 		this.y = y;
 		this.z = z;
-		//noinspection unchecked
 		return (T) this;
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <T extends RenderElement> T withBounds(int width, int height) {
 		this.width = width;
 		this.height = height;
-		//noinspection unchecked
 		return (T) this;
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public <T extends RenderElement> T withAlpha(float alpha) {
 		this.alpha = alpha;
-		//noinspection unchecked
 		return (T) this;
 	}
 
@@ -72,7 +70,6 @@ public abstract class AbstractRenderElement implements RenderElement {
 	}
 
 	public static class SimpleRenderElement extends AbstractRenderElement {
-
 		private final ScreenElement renderable;
 
 		public SimpleRenderElement(ScreenElement renderable) {
@@ -80,7 +77,7 @@ public abstract class AbstractRenderElement implements RenderElement {
 		}
 
 		@Override
-		public void render(GuiGraphics graphics) {
+		public void render(GuiGraphicsExtractor graphics) {
 			renderable.render(graphics, (int) x, (int) y);
 		}
 	}

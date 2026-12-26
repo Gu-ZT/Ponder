@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
-import javax.annotation.Nullable;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.vertex.PoseStack;
 
 import net.createmod.catnip.gui.NavigatableSimiScreen;
 import net.createmod.catnip.gui.ScreenOpener;
@@ -21,11 +21,10 @@ import net.createmod.catnip.registry.RegisteredObjectsHelper;
 import net.createmod.ponder.enums.PonderGuiTextures;
 import net.createmod.ponder.foundation.PonderIndex;
 import net.createmod.ponder.foundation.registration.PonderIndexExclusionHelper;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ItemLike;
 
@@ -51,7 +50,6 @@ public class PonderIndexScreen extends AbstractPonderScreen {
 
 	public PonderIndexScreen() {
 		items = new ArrayList<>();
-		// collect exclusions once at screen creation instead of every time they are needed
 		exclusions = PonderIndex.streamPlugins()
 			.flatMap(PonderIndexExclusionHelper::pluginToExclusions)
 			.toList();
@@ -76,8 +74,8 @@ public class PonderIndexScreen extends AbstractPonderScreen {
 
 		int centerX = width / 2;
 		int centerY = height / 2;
-		int targetWidth = Mth.clamp(width - 180, 250, 400);
-		int targetHeight = Mth.clamp(height - 140, 150, 300);
+		int targetWidth = Math.clamp(width - 180, 250, 400);
+		int targetHeight = Math.clamp(height - 140, 150, 300);
 
 		maxScreenArea = new Rect2i(centerX - targetWidth / 2, centerY - targetHeight / 2, targetWidth, targetHeight);
 
@@ -117,9 +115,10 @@ public class PonderIndexScreen extends AbstractPonderScreen {
 
 	protected void setupItemsForPage() {
 		removeWidgets(paginatedWidgets);
+		paginatedWidgets.clear();
 
 		int itemCount = paginationState.getCurrentPageElementCount();
-		int actualItemRows = Mth.clamp((int) Math.ceil((double) itemCount / maxItemsPerRow), 1, maxItemRows);
+		int actualItemRows = Math.clamp((int) Math.ceil((double) itemCount / maxItemsPerRow), 1, maxItemRows);
 		LayoutHelper layoutHelper = LayoutHelper.centeredHorizontal(itemCount, actualItemRows, 28, 28, 8);
 		usedArea = layoutHelper.getArea();
 
@@ -140,9 +139,7 @@ public class PonderIndexScreen extends AbstractPonderScreen {
 			paginatedWidgets.add(b);
 			addRenderableWidget(b);
 			layoutHelper.next();
-
 		});
-
 	}
 
 	protected void updateAfterPaginationChange() {
@@ -170,8 +167,8 @@ public class PonderIndexScreen extends AbstractPonderScreen {
 
 		hoveredItem = ItemStack.EMPTY;
 		Window w = minecraft.getWindow();
-		double mouseX = minecraft.mouseHandler.xpos() * w.getGuiScaledWidth() / w.getScreenWidth();
-		double mouseY = minecraft.mouseHandler.ypos() * w.getGuiScaledHeight() / w.getScreenHeight();
+		double mouseX = minecraft.mouseHandler.getScaledXPos(w);
+		double mouseY = minecraft.mouseHandler.getScaledYPos(w);
 		for (GuiEventListener child : children()) {
 			if (child instanceof PonderButton button) {
 				if (button.isMouseOver(mouseX, mouseY)) {
@@ -182,50 +179,44 @@ public class PonderIndexScreen extends AbstractPonderScreen {
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		super.renderWindow(graphics, mouseX, mouseY, partialTicks);
 		int centerX = width / 2;
 		int centerY = height / 2;
 
-		PoseStack poseStack = graphics.pose();
+		Matrix3x2fStack poseStack = graphics.pose();
 
-		poseStack.pushPose();
-		poseStack.translate(centerX, centerY, 0);
+		poseStack.pushMatrix();
+		poseStack.translate(centerX, centerY);
 
 		UIRenderHelper.streak(graphics, 0, usedArea.getX() - 10, usedArea.getY() - 20, 20, 220);
-		graphics.drawString(font, "Items to inspect", usedArea.getX() - 5, usedArea.getY() - 25, UIRenderHelper.COLOR_TEXT.getFirst().getRGB(), false);
+		graphics.text(font, "Items to inspect", usedArea.getX() - 5, usedArea.getY() - 25, UIRenderHelper.COLOR_TEXT.getFirst().getRGB(), false);
 
-		poseStack.popPose();
+		poseStack.popMatrix();
 
 		if (!paginationState.usesPagination())
 			return;
 
-		poseStack.pushPose();
-		poseStack.translate(centerX, maxScreenArea.getY() + maxScreenArea.getHeight() + 14, 0);
-		poseStack.scale(1.5f, 1.5f, 1);
+		poseStack.pushMatrix();
+		poseStack.translate(centerX, maxScreenArea.getY() + maxScreenArea.getHeight() + 14);
+		poseStack.scale(1.5f, 1.5f);
 
 		String pageString = "Page " + (paginationState.getPageIndex() + 1) + "/" + paginationState.getMaxPages();
 		int stringWidth = font.width(pageString);
 
 		UIRenderHelper.streak(graphics, 0, 0, 4, 14, 85);
 		UIRenderHelper.streak(graphics, 180, 0, 4, 14, 85);
-		graphics.drawString(font, pageString, (int) (-stringWidth / 2f), 0, UIRenderHelper.COLOR_TEXT.getFirst().getRGB(), false);
+		graphics.text(font, pageString, (int) (-stringWidth / 2f), 0, UIRenderHelper.COLOR_TEXT.getFirst().getRGB(), false);
 
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
 	@Override
-	protected void renderWindowForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindowForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		if (hoveredItem.isEmpty())
 			return;
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(0, 0, 200);
-
-		graphics.renderTooltip(font, hoveredItem, mouseX, mouseY);
-
-		poseStack.popPose();
+		graphics.setTooltipForNextFrame(font, hoveredItem, mouseX, mouseY);
 	}
 
 	@Override
@@ -242,7 +233,7 @@ public class PonderIndexScreen extends AbstractPonderScreen {
 		return true;
 	}
 
-	public record ItemEntry(@Nullable ItemLike item, ResourceLocation key) {
+	public record ItemEntry(@Nullable ItemLike item, Identifier key) {
 	}
 
 }

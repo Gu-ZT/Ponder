@@ -16,12 +16,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import javax.annotation.Nullable;
-
 import org.apache.commons.lang3.mutable.MutableDouble;
 import org.apache.commons.lang3.mutable.MutableObject;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -50,13 +49,15 @@ import net.createmod.ponder.foundation.registration.PonderLocalization;
 import net.createmod.ponder.foundation.ui.PonderUI;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Vec3i;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
@@ -73,9 +74,8 @@ public class PonderScene {
 	final PonderLocalization localization;
 
 	private boolean finished;
-	//	private int sceneIndex;
 	private int textIndex;
-	ResourceLocation sceneId;
+	Identifier sceneId;
 
 	private final IntList keyframeTimes;
 
@@ -86,15 +86,17 @@ public class PonderScene {
 	private final List<PonderTag> tags;
 	private final List<SceneOrderingEntry> orderingEntries;
 
+	@Nullable
 	private final PonderLevel world;
 	private final String namespace;
-	private final ResourceLocation location;
+	private final Identifier location;
 	private final SceneCamera camera;
+	private final CameraRenderState cameraRenderState;
 	private final Outliner outliner;
 	private SceneTransform transform;
-//	private String defaultTitle;
 
 	private final WorldSectionElement baseWorldSection;
+	@Nullable
 	private final Entity renderViewEntity;
 	private Vec3 pointOfInterest;
 	@Nullable
@@ -113,7 +115,7 @@ public class PonderScene {
 	private boolean nextUpEnabled = true;
 
 	public PonderScene(@Nullable PonderLevel world, PonderLocalization localization, String namespace,
-					   ResourceLocation location, Collection<ResourceLocation> tags,
+					   Identifier location, Collection<Identifier> tags,
 					   Collection<SceneOrderingEntry> orderingEntries) {
 		if (world != null) {
 			world.scene = this;
@@ -128,7 +130,7 @@ public class PonderScene {
 
 		this.namespace = namespace;
 		this.location = location;
-		this.sceneId = ResourceLocation.fromNamespaceAndPath(namespace, "missing_title");
+		this.sceneId = Identifier.fromNamespaceAndPath(namespace, "missing_title");
 
 		outliner = new Outliner();
 		elements = new HashSet<>();
@@ -140,13 +142,16 @@ public class PonderScene {
 		transform = new SceneTransform();
 		basePlateSize = getBounds().getXSpan();
 		camera = new SceneCamera();
+		cameraRenderState = new CameraRenderState();
 		baseWorldSection = new WorldSectionElementImpl();
 		keyframeTimes = new IntArrayList(4);
 		scaleFactor = 1;
 		yOffset = 0;
 
 		if (world != null) {
-			renderViewEntity = new ArmorStand(world, 0, 0, 0);
+			ArmorStand stand = new ArmorStand(world, 0, 0, 0);
+			stand.setId(PonderLevel.nextEntityId());
+			renderViewEntity = stand;
 		} else {
 			renderViewEntity = null;
 		}
@@ -158,7 +163,7 @@ public class PonderScene {
 		forEach(WorldSectionElement.class, WorldSectionElement::resetSelectedBlock);
 	}
 
-	public Pair<ItemStack, BlockPos> rayTraceScene(Vec3 from, Vec3 to) {
+	public Pair<ItemStack, @Nullable BlockPos> rayTraceScene(Vec3 from, Vec3 to) {
 		MutableObject<Pair<WorldSectionElement, Pair<Vec3, BlockHitResult>>> nearestHit = new MutableObject<>();
 		MutableDouble bestDistance = new MutableDouble(0);
 
@@ -258,32 +263,38 @@ public class PonderScene {
 		activeSchedule.add(new HideAllInstruction(10, null));
 	}
 
-	public void renderScene(SuperRenderTypeBuffer buffer, GuiGraphics graphics, float pt) {
-		PoseStack ms = graphics.pose();
-		ms.pushPose();
+	public void renderScene(SuperRenderTypeBuffer buffer, SubmitNodeCollector queue, PoseStack poseStack, float pt) {
+		poseStack.pushPose();
 		Minecraft mc = Minecraft.getInstance();
-		Entity prevRVE = mc.cameraEntity;
+		Entity prevRVE = mc.getCameraEntity();
 
-		mc.cameraEntity = this.renderViewEntity;
-		forEachVisible(PonderSceneElement.class, e -> e.renderFirst(world, buffer, graphics, pt));
-		mc.cameraEntity = prevRVE;
-
-		for (RenderType type : RenderType.chunkBufferLayers())
-			forEachVisible(PonderSceneElement.class, e -> e.renderLayer(world, buffer, type, graphics, pt));
-
-		forEachVisible(PonderSceneElement.class, e -> e.renderLast(world, buffer, graphics, pt));
 		camera.set(-transform.xRotation.getValue(pt), transform.yRotation.getValue(pt) + 180);
-		world.renderEntities(ms, buffer, camera, pt);
-		world.renderParticles(ms, buffer, camera, pt);
-		outliner.renderOutlines(ms, buffer, Vec3.ZERO, pt);
+		cameraRenderState.initialized = true;
+		cameraRenderState.pos = camera.position();
+		cameraRenderState.blockPos = camera.blockPosition();
+		cameraRenderState.xRot = camera.xRot();
+		cameraRenderState.yRot = camera.yRot();
+		cameraRenderState.orientation.set(camera.rotation());
 
-		ms.popPose();
+		mc.setCameraEntity(this.renderViewEntity);
+		forEachVisible(PonderSceneElement.class, e -> e.renderFirst(world, buffer, queue, camera, cameraRenderState, poseStack, pt));
+		mc.setCameraEntity(prevRVE);
+
+		for (ChunkSectionLayer layer : ChunkSectionLayer.values())
+			forEachVisible(PonderSceneElement.class, e -> e.renderLayer(world, buffer, layer, queue, camera, cameraRenderState, poseStack, pt));
+
+		forEachVisible(PonderSceneElement.class, e -> e.renderLast(world, buffer, queue, camera, cameraRenderState, poseStack, pt));
+		world.renderEntities(poseStack, queue, camera, cameraRenderState, pt);
+		world.renderParticles(poseStack, queue, camera, cameraRenderState, pt);
+		outliner.renderOutlines(poseStack, buffer, Vec3.ZERO, pt);
+
+		poseStack.popPose();
 	}
 
-	public void renderOverlay(PonderUI screen, GuiGraphics graphics, float partialTicks) {
-		graphics.pose().pushPose();
+	public void renderOverlay(PonderUI screen, GuiGraphicsExtractor graphics, float partialTicks) {
+		graphics.pose().pushMatrix();
 		forEachVisible(PonderOverlayElement.class, e -> e.render(this, screen, graphics, partialTicks));
-		graphics.pose().popPose();
+		graphics.pose().popMatrix();
 	}
 
 	public void setPointOfInterest(Vec3 poi) {
@@ -377,8 +388,8 @@ public class PonderScene {
 	}
 
 	public void forEach(Consumer<? super PonderElement> function) {
-		for (PonderElement elemtent : elements)
-			function.accept(elemtent);
+		for (PonderElement element : elements)
+			function.accept(element);
 	}
 
 	public <T extends PonderElement> void forEach(Class<T> type, Consumer<T> function) {
@@ -437,6 +448,10 @@ public class PonderScene {
 		return world;
 	}
 
+	public PonderLevel getLevel() {
+		return world;
+	}
+
 	public String getNamespace() {
 		return namespace;
 	}
@@ -457,7 +472,11 @@ public class PonderScene {
 		return orderingEntries;
 	}
 
-	public ResourceLocation getLocation() {
+	public Identifier getLocation() {
+		return location;
+	}
+
+	public Identifier getIdentifier() {
 		return location;
 	}
 
@@ -469,7 +488,11 @@ public class PonderScene {
 		return world == null ? new BoundingBox(BlockPos.ZERO) : world.getBounds();
 	}
 
-	public ResourceLocation getId() {
+	public Identifier getId() {
+		return sceneId;
+	}
+
+	public Identifier getSceneId() {
 		return sceneId;
 	}
 
@@ -536,7 +559,9 @@ public class PonderScene {
 		// Screen params
 		private int width, height;
 		private double offset;
+		@Nullable
 		private Matrix4f cachedMat;
+		private int guiScale = 1;
 
 		public SceneTransform() {
 			xRotation = LerpedFloat.angular()
@@ -553,9 +578,14 @@ public class PonderScene {
 		}
 
 		public void updateScreenParams(int width, int height, double offset) {
-			this.width = width;
-			this.height = height;
-			this.offset = offset;
+			updateScreenParams(width, height, offset, 1);
+		}
+
+		public void updateScreenParams(int width, int height, double offset, int guiScale) {
+			this.width = width * guiScale;
+			this.height = height * guiScale;
+			this.offset = offset * guiScale;
+			this.guiScale = guiScale;
 			cachedMat = null;
 		}
 
@@ -564,18 +594,18 @@ public class PonderScene {
 		}
 
 		public PoseStack apply(PoseStack ms, float pt) {
-			ms.translate(width / 2, height / 2, 200 + offset);
+			ms.translate(width / 2f, height / 2f, (float) (200 + offset));
 
-			ms.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-35));
-			ms.mulPose(com.mojang.math.Axis.YP.rotationDegrees(55));
+			ms.rotateDegrees(com.mojang.math.Axis.XP, -35);
+			ms.rotateDegrees(com.mojang.math.Axis.YP, 55);
 			ms.translate(offset, 0, 0);
-			ms.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-55));
-			ms.mulPose(com.mojang.math.Axis.XP.rotationDegrees(35));
-			ms.mulPose(com.mojang.math.Axis.XP.rotationDegrees(xRotation.getValue(pt)));
-			ms.mulPose(com.mojang.math.Axis.YP.rotationDegrees(yRotation.getValue(pt)));
+			ms.rotateDegrees(com.mojang.math.Axis.YP, -55);
+			ms.rotateDegrees(com.mojang.math.Axis.XP, 35);
+			ms.rotateDegrees(com.mojang.math.Axis.XP, xRotation.getValue(pt));
+			ms.rotateDegrees(com.mojang.math.Axis.YP, yRotation.getValue(pt));
 
 			UIRenderHelper.flipForGuiRender(ms);
-			float f = 30 * scaleFactor;
+			float f = 30 * scaleFactor * guiScale;
 			ms.scale(f, f, f);
 			ms.translate(
 				basePlateSize / -2f - basePlateOffsetX,
@@ -587,16 +617,16 @@ public class PonderScene {
 		}
 
 		public void updateSceneRVE(float pt) {
-			Vec3 v = screenToScene(width / 2, height / 2, 500, pt);
+			Vec3 v = screenToScene(width / 2.0, height / 2.0, 500, pt);
 			if (renderViewEntity != null)
 				renderViewEntity.setPos(v.x, v.y, v.z);
 		}
 
 		public Vec3 screenToScene(double x, double y, int depth, float pt) {
 			refreshMatrix(pt);
-			Vec3 vec = new Vec3(x, y, depth);
+			Vec3 vec = new Vec3(x * guiScale, y * guiScale, depth);
 
-			vec = vec.subtract(width / 2, height / 2, 200 + offset);
+			vec = vec.subtract(width / 2.0, height / 2.0, 200 + offset);
 			vec = VecHelper.rotate(vec, 35, Axis.X);
 			vec = VecHelper.rotate(vec, -55, Axis.Y);
 			vec = vec.subtract(offset, 0, 0);
@@ -605,7 +635,7 @@ public class PonderScene {
 			vec = VecHelper.rotate(vec, -xRotation.getValue(pt), Axis.X);
 			vec = VecHelper.rotate(vec, -yRotation.getValue(pt), Axis.Y);
 
-			float f = 1f / (30 * scaleFactor);
+			float f = 1f / (30 * scaleFactor * guiScale);
 
 			vec = vec.multiply(f, -f, f);
 			vec = vec.subtract(
@@ -621,6 +651,7 @@ public class PonderScene {
 			refreshMatrix(pt);
 			Vector4f vec4 = new Vector4f((float) vec.x, (float) vec.y, (float) vec.z, 1);
 			vec4.mul(cachedMat);
+			vec4.div(guiScale);
 			return new Vec2(vec4.x(), vec4.y());
 		}
 
@@ -629,6 +660,18 @@ public class PonderScene {
 				return;
 			cachedMat = apply(new PoseStack(), pt).last()
 				.pose();
+		}
+
+		public int guiScale() {
+			return guiScale;
+		}
+
+		public int width() {
+			return width;
+		}
+
+		public int height() {
+			return height;
 		}
 
 	}

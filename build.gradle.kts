@@ -1,13 +1,11 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
-import org.gradle.internal.extensions.stdlib.capitalized
-import java.net.URI
 
 plugins {
     java
+    `java-library`
     `maven-publish`
-    id("fabric-loom") apply false
-    id("net.neoforged.moddev") apply false
+    id("net.neoforged.moddev") version "2.0.151" apply false
 }
 
 apply(from = "gradle/property_loader.gradle.kts")
@@ -17,6 +15,7 @@ val gitHash = calculateGitHash() + (if (hasUnstaged()) "-modified" else "")
 
 allprojects {
     apply(plugin = "java")
+    apply(plugin = "java-library")
 
     group = "maven_group"()
     version = "${"mod_version"()}.${buildNumber ?: "0"}+mc${"minecraft_version"()}"
@@ -24,40 +23,52 @@ allprojects {
 
 subprojects {
     apply(plugin = "maven-publish")
-    apply(plugin = "net.createmod.ponder.gradle")
 
     apply(from = "../gradle/property_loader.gradle.kts")
     apply(from = "../gradle/signing.gradle.kts")
 
-    val capitalizedName = project.name.capitalized()
+    val capitalizedName = project.name.replaceFirstChar { it.uppercase() }
+    val anvillibVersion = "anvillib_version"()
 
     repositories {
-        exclusiveMaven("https://repo.spongepowered.org/repository/maven-public/", "org.spongepowered:mixin")
-        exclusiveMaven("https://maven.createmod.net", "dev.engine-room.flywheel")
-        exclusiveMaven(
-            "https://raw.githubusercontent.com/Fuzss/modresources/main/maven/",
-            "net.minecraftforge:forgeconfigapiport-fabric",
-            "fuzs.forgeconfigapiport:forgeconfigapiport-fabric",
-            "fuzs.forgeconfigapiport:forgeconfigapiport-common-neoforgeapi"
-        )
-        exclusiveMaven("https://mvn.devos.one/releases/", "io.github.fabricators_of_create.Porting-Lib")
-        exclusiveMaven(
-            "https://maven.jamieswhiteshirt.com/libs-release",
-            "com.jamieswhiteshirt:reach-entity-attributes"
-        )
+        exclusiveContent {
+            forRepositories(
+                maven {
+                    name = "Cjsah Maven"
+                    url = uri("https://server.cjsah.net:1002/maven/releases/")
+                }
+            )
+            filter {
+                includeGroup("dev.anvilcraft.lib")
+                includeGroup("dev.dubhe")
+            }
+        }
+        mavenLocal()
+        mavenCentral()
         maven("https://maven.neoforged.net/releases")
+        maven("https://repo.spongepowered.org/repository/maven-public/")
+        maven("https://maven.createmod.net")
         flatDir {
             dirs(rootProject.file("libs"))
         }
     }
 
     java {
-        toolchain.languageVersion = JavaLanguageVersion.of(21)
+        toolchain.languageVersion = JavaLanguageVersion.of(25)
         withSourcesJar()
+    }
+
+    dependencies {
+        api("dev.anvilcraft.lib:anvillib-network-neoforge-26.4:${anvillibVersion}")
+        api("dev.anvilcraft.lib:anvillib-config-neoforge-26.4:${anvillibVersion}")
+        api("dev.anvilcraft.lib:anvillib-codec-neoforge-26.4:${anvillibVersion}")
+        api("dev.anvilcraft.lib:anvillib-util-neoforge-26.4:${anvillibVersion}")
+        api("dev.anvilcraft.lib:anvillib-rendering-neoforge-26.4:${anvillibVersion}")
     }
 
     tasks.withType<JavaCompile>().configureEach {
         options.encoding = "UTF-8"
+        options.release.set(25)
     }
 
     tasks.withType<Jar> {
@@ -84,11 +95,13 @@ subprojects {
     tasks.processResources {
         val expandProps = mapOf(
             "version" to project.version,
-            "group" to project.group, //Else we target the task's group.
+            "group" to project.group,
             "minecraft_version" to "minecraft_version"(),
+            "minecraft_version_range" to "minecraft_version_range"(),
             "neo_version" to "neo_version"(),
-            "fabric_version" to "fabric_version"(),
-            "fabric_loader_version" to "fabric_loader_version"(),
+            "neo_version_range" to "neo_version_range"(),
+            "loader_version_range" to "loader_version_range"(),
+            "anvillib_version_range" to "anvillib_version_range"(),
             "flywheel_version_range" to "flywheel_version_range"(),
             "mod_name" to "mod_name"(),
             "mod_author" to "mod_author"(),
@@ -101,7 +114,7 @@ subprojects {
             "mod_license" to "mod_license"()
         )
 
-        filesMatching(setOf("pack.mcmeta", "fabric.mod.json", "META-INF/neoforge.mods.toml", "*.mixins.json")) {
+        filesMatching(setOf("pack.mcmeta", "META-INF/neoforge.mods.toml", "*.mixins.json")) {
             expand(expandProps)
         }
         inputs.properties(expandProps)
@@ -136,20 +149,6 @@ subprojects {
     publishing {
         publications.create<MavenPublication>("maven${capitalizedName}") {
             from(components["java"])
-        }
-
-        repositories {
-            val mavenUsername = providers.environmentVariable("MAVEN_USERNAME")
-            val mavenPassword = providers.environmentVariable("MAVEN_PASSWORD")
-            if (mavenUsername.isPresent && mavenPassword.isPresent) {
-                maven {
-                    url = uri("https://maven.createmod.net")
-                    credentials {
-                        username = mavenUsername.get()
-                        password = mavenPassword.get()
-                    }
-                }
-            }
         }
     }
 
@@ -208,27 +207,9 @@ fun hasUnstaged(): Boolean {
             commandLine("git", "status", "--porcelain")
         }
         val result = output.standardOutput.asText.get().replace("/M gradlew(\\.bat)?/", "").trim()
-        if (!result.isEmpty())
-            println("Found stageable results:\n ${result}\n")
-        return !result.isEmpty()
+        return result.isNotEmpty()
     } catch (_: Throwable) {
         return false
-    }
-}
-
-fun RepositoryHandler.exclusiveMaven(url: String, vararg coords: String) {
-    exclusiveContent {
-        forRepository { maven(url) }
-        filter {
-            coords.forEach { coordinate ->
-                if (":" in coordinate) {
-                    val (group, module) = coordinate.split(":", limit = 2)
-                    includeModule(group, module)
-                } else {
-                    includeGroup(coordinate)
-                }
-            }
-        }
     }
 }
 

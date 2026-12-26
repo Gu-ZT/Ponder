@@ -10,7 +10,6 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 
 public class SuperByteBufferCache {
-
 	private static final SuperByteBufferCache INSTANCE = new SuperByteBufferCache();
 
 	public static SuperByteBufferCache getInstance() {
@@ -21,45 +20,55 @@ public class SuperByteBufferCache {
 
 	public synchronized void registerCompartment(Compartment<?> compartment) {
 		caches.put(compartment, CacheBuilder.newBuilder()
-			.<Object, SuperByteBuffer>removalListener(n -> n.getValue().delete())
+			.<Object, SuperByteBuffer>removalListener(n -> {
+				if (n.getValue() != null) {
+					n.getValue().delete();
+				}
+			})
 			.build());
 	}
 
 	public synchronized void registerCompartment(Compartment<?> compartment, long ticksUntilExpired) {
 		caches.put(compartment, CacheBuilder.newBuilder()
 			.expireAfterAccess(ticksUntilExpired * 50, TimeUnit.MILLISECONDS)
-			.<Object, SuperByteBuffer>removalListener(n -> n.getValue().delete())
+			.<Object, SuperByteBuffer>removalListener(n -> {
+				if (n.getValue() != null) {
+					n.getValue().delete();
+				}
+			})
 			.build());
 	}
 
 	public <T> SuperByteBuffer get(Compartment<T> compartment, T key, Callable<SuperByteBuffer> callable) {
 		Cache<Object, SuperByteBuffer> cache = caches.get(compartment);
-
-		if (cache == null)
-			throw new IllegalArgumentException("Trying to access Buffer Cache for not registered Compartment: " + compartment + " <" + key.getClass().getSimpleName() + ">");
-
-
+		if (cache == null) {
+			registerCompartment(compartment);
+			cache = caches.get(compartment);
+		}
 		try {
 			return cache.get(key, callable);
 		} catch (ExecutionException e) {
-			e.printStackTrace();
-			throw new RuntimeException("Unable to populate Buffer Cache for key: " + key + " <" + key.getClass().getSimpleName() + ">");
+			throw new RuntimeException("Unable to populate Buffer Cache for key: " + key + " <" + key.getClass().getSimpleName() + ">", e);
 		}
 	}
 
 	public <T> void invalidate(Compartment<T> compartment, T key) {
-		caches.get(compartment).invalidate(key);
+		Cache<Object, SuperByteBuffer> cache = caches.get(compartment);
+		if (cache != null) {
+			cache.invalidate(key);
+		}
 	}
 
 	public void invalidate(Compartment<?> compartment) {
-		caches.get(compartment).invalidateAll();
+		Cache<Object, SuperByteBuffer> cache = caches.get(compartment);
+		if (cache != null) {
+			cache.invalidateAll();
+		}
 	}
 
 	public void invalidate() {
 		caches.forEach((compartment, cache) -> cache.invalidateAll());
 	}
 
-	public static class Compartment<T> {
-	}
-
+	public static class Compartment<T> {}
 }

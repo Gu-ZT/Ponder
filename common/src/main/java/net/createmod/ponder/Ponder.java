@@ -7,7 +7,7 @@ import org.apache.logging.log4j.Logger;
 
 import net.createmod.catnip.lang.LangBuilder;
 import net.createmod.catnip.net.CatnipPackets;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class Ponder {
 
@@ -20,8 +20,8 @@ public class Ponder {
 		return new LangBuilder(MOD_ID);
 	}
 
-	public static ResourceLocation asResource(String path) {
-		return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+	public static Identifier asResource(String path) {
+		return Identifier.fromNamespaceAndPath(MOD_ID, path);
 	}
 
 	public static void init() {

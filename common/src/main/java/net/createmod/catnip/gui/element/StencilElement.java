@@ -1,54 +1,35 @@
 package net.createmod.catnip.gui.element;
 
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-
-public interface StencilElement extends RenderElement {
-
+public abstract class StencilElement extends AbstractRenderElement {
 	@Override
-	default void render(GuiGraphics graphics) {
-		graphics.pose().pushPose();
+	public void render(GuiGraphicsExtractor graphics) {
+		graphics.pose().pushMatrix();
 		transform(graphics);
 		prepareStencil(graphics);
 		renderStencil(graphics);
 		prepareElement(graphics);
 		renderElement(graphics);
 		cleanUp(graphics);
-		graphics.pose().popPose();
+		graphics.pose().popMatrix();
 	}
 
-	void renderStencil(GuiGraphics graphics);
+	protected abstract void renderStencil(GuiGraphicsExtractor graphics);
 
-	void renderElement(GuiGraphics graphics);
+	protected abstract void renderElement(GuiGraphicsExtractor graphics);
 
-	default void transform(GuiGraphics graphics) {
-		graphics.pose().translate(getX(), getY(), getZ());
+	protected void transform(GuiGraphicsExtractor graphics) {
+		graphics.pose().translate(x, y);
 	}
 
-	default void prepareStencil(GuiGraphics graphics) {
-		graphics.flush();
-		GL11.glDisable(GL11.GL_STENCIL_TEST);
-		RenderSystem.stencilMask(~0);
-		RenderSystem.clear(GL11.GL_STENCIL_BUFFER_BIT, Minecraft.ON_OSX);
-		GL11.glEnable(GL11.GL_STENCIL_TEST);
-		RenderSystem.stencilOp(GL11.GL_REPLACE, GL11.GL_KEEP, GL11.GL_KEEP);
-		RenderSystem.stencilMask(0xFF);
-		RenderSystem.stencilFunc(GL11.GL_NEVER, 1, 0xFF);
+	protected void prepareStencil(GuiGraphicsExtractor graphics) {
+		// No raw GL stencil calls in MC 26.4.1 (Vulkan/OpenGL dual-backend safe)
 	}
 
-	default void prepareElement(GuiGraphics graphics) {
-		GL11.glEnable(GL11.GL_STENCIL_TEST);
-		RenderSystem.stencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
-		RenderSystem.stencilFunc(GL11.GL_EQUAL, 1, 0xFF);
+	protected void prepareElement(GuiGraphicsExtractor graphics) {
 	}
 
-	default void cleanUp(GuiGraphics graphics) {
-		GL11.glDisable(GL11.GL_STENCIL_TEST);
-		graphics.flush();
-
+	protected void cleanUp(GuiGraphicsExtractor graphics) {
 	}
 }

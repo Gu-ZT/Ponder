@@ -26,14 +26,14 @@ public class SimpleCatnipActions {
 		try {
 			configPath = ConfigHelper.ConfigPath.parse(value);
 		} catch (IllegalArgumentException e) {
-			player.displayClientMessage(Component.literal(e.getMessage()), false);
+			player.sendSystemMessage(Component.literal(e.getMessage()));
 			return;
 		}
 
 		try {
 			ScreenOpener.open(SubMenuConfigScreen.find(configPath));
 		} catch (Exception e) {
-			player.displayClientMessage(Component.literal("[Catnip]: ").withStyle(ChatFormatting.YELLOW).append(Component.translatable("catnip.util.unable_to_find_config.message").withStyle(ChatFormatting.WHITE)), false);
+			player.sendSystemMessage(Component.literal("[Catnip]: ").withStyle(ChatFormatting.YELLOW).append(Component.translatable("catnip.util.unable_to_find_config.message").withStyle(ChatFormatting.WHITE)));
 		}
 	}
 

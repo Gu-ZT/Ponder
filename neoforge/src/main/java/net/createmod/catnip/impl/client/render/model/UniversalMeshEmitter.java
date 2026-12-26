@@ -1,77 +1,45 @@
 package net.createmod.catnip.impl.client.render.model;
 
-import com.mojang.blaze3d.vertex.PoseStack.Pose;
-
 import org.jetbrains.annotations.UnknownNullability;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import net.createmod.catnip.client.render.model.ShadeSeparatedBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.model.BakedQuad;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
+import net.minecraft.client.renderer.block.BlockQuadOutput;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 
-// Modified from https://github.com/Engine-Room/Flywheel/blob/2f67f54c8898d91a48126c3c753eefa6cd224f84/forge/src/lib/java/dev/engine_room/flywheel/lib/model/baked/MeshEmitter.java
-class UniversalMeshEmitter implements VertexConsumer {
+class UniversalMeshEmitter implements BlockQuadOutput {
 	@UnknownNullability
 	private ShadeSeparatedBufferSource bufferSource;
 	@UnknownNullability
-	private RenderType layer;
+	private PoseStack poseStack;
 
-	public void prepare(ShadeSeparatedBufferSource bufferSource, RenderType layer) {
+	public void prepare(ShadeSeparatedBufferSource bufferSource, PoseStack poseStack) {
 		this.bufferSource = bufferSource;
-		this.layer = layer;
+		this.poseStack = poseStack;
 	}
 
 	public void clear() {
-		bufferSource = null;
+		this.bufferSource = null;
+		this.poseStack = null;
 	}
 
 	@Override
-	public void putBulkData(Pose pose, BakedQuad quad, float red, float green, float blue, float alpha, int light, int overlay) {
-		VertexConsumer buffer = bufferSource.getBuffer(layer, quad.isShade());
-		buffer.putBulkData(pose, quad, red, green, blue, alpha, light, overlay);
-	}
-
-	@Override
-	public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float red, float green, float blue, float alpha, int light, int overlay, boolean readExistingColor) {
-		VertexConsumer buffer = bufferSource.getBuffer(layer, quad.isShade());
-		buffer.putBulkData(pose, quad, red, green, blue, alpha, light, overlay, readExistingColor);
-	}
-
-	@Override
-	public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float[] brightnesses, float red, float green, float blue, float alpha, int[] lights, int overlay, boolean readExistingColor) {
-		VertexConsumer buffer = bufferSource.getBuffer(layer, quad.isShade());
-		buffer.putBulkData(pose, quad, brightnesses, red, green, blue, alpha, lights, overlay, readExistingColor);
-	}
-
-	@Override
-	public VertexConsumer addVertex(float x, float y, float z) {
-		throw new UnsupportedOperationException("UniversalMeshEmitter only supports putBulkData!");
-	}
-
-	@Override
-	public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-		throw new UnsupportedOperationException("UniversalMeshEmitter only supports putBulkData!");
-	}
-
-	@Override
-	public VertexConsumer setUv(float u, float v) {
-		throw new UnsupportedOperationException("UniversalMeshEmitter only supports putBulkData!");
-	}
-
-	@Override
-	public VertexConsumer setUv1(int u, int v) {
-		throw new UnsupportedOperationException("UniversalMeshEmitter only supports putBulkData!");
-	}
-
-	@Override
-	public VertexConsumer setUv2(int u, int v) {
-		throw new UnsupportedOperationException("UniversalMeshEmitter only supports putBulkData!");
-	}
-
-	@Override
-	public VertexConsumer setNormal(float x, float y, float z) {
-		throw new UnsupportedOperationException("UniversalMeshEmitter only supports putBulkData!");
+	public void put(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
+		RenderType layer = SuperRenderTypeBuffer.convertLayerToType(quad.materialInfo().layer());
+		boolean shaded = quad.materialInfo().ambientOcclusion();
+		VertexConsumer buffer = bufferSource.getBuffer(layer, shaded);
+		if (x != 0f || y != 0f || z != 0f) {
+			poseStack.pushPose();
+			poseStack.translate(x, y, z);
+			buffer.putBakedQuad(poseStack.last(), quad, instance);
+			poseStack.popPose();
+		} else {
+			buffer.putBakedQuad(poseStack.last(), quad, instance);
+		}
 	}
 }

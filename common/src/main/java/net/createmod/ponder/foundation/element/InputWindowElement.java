@@ -1,9 +1,7 @@
 package net.createmod.ponder.foundation.element;
 
-import javax.annotation.Nullable;
-
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.gui.element.GuiGameElement;
 import net.createmod.catnip.gui.element.ScreenElement;
@@ -16,8 +14,8 @@ import net.createmod.ponder.foundation.PonderIndex;
 import net.createmod.ponder.foundation.PonderScene;
 import net.createmod.ponder.foundation.ui.PonderUI;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -27,7 +25,7 @@ public class InputWindowElement extends AnimatedOverlayElementBase {
 	private final Vec3 sceneSpace;
 	private final Pointing direction;
 	@Nullable
-	ResourceLocation key;
+	Identifier key;
 	@Nullable
 	ScreenElement icon;
 	ItemStack item = ItemStack.EMPTY;
@@ -88,7 +86,7 @@ public class InputWindowElement extends AnimatedOverlayElementBase {
 	}
 
 	@Override
-	public void render(PonderScene scene, PonderUI screen, GuiGraphics graphics, float partialTicks, float fade) {
+	public void render(PonderScene scene, PonderUI screen, GuiGraphicsExtractor graphics, float partialTicks, float fade) {
 		Font font = screen.getFontRenderer();
 		int width = 0;
 		int height = 0;
@@ -124,35 +122,32 @@ public class InputWindowElement extends AnimatedOverlayElementBase {
 			height = 24;
 		}
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(sceneToScreen.x + xFade, sceneToScreen.y + yFade, 400);
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
+		poseStack.translate(sceneToScreen.x + xFade, sceneToScreen.y + yFade);
 
 		PonderUI.renderSpeechBox(graphics, 0, 0, width, height, false, direction, true);
 
-		poseStack.translate(0, 0, 100);
-
 		if (hasText)
-			graphics.drawString(font, text, 2, (int) ((height - font.lineHeight) / 2f + 2),
+			graphics.text(font, text, 2, (int) ((height - font.lineHeight) / 2f + 2),
 				PonderPalette.WHITE.getColorObject().scaleAlpha(fade).getRGB(), false);
 
 		if (hasIcon) {
-			poseStack.pushPose();
-			poseStack.translate(keyWidth, 0, 0);
-			poseStack.scale(1.5f, 1.5f, 1.5f);
+			poseStack.pushMatrix();
+			poseStack.translate(keyWidth, 0);
+			poseStack.scale(1.5f, 1.5f);
 			icon.render(graphics, 0, 0);
-			poseStack.popPose();
+			poseStack.popMatrix();
 		}
 
 		if (hasItem) {
-			GuiGameElement.of(item)
-				.<GuiGameElement.GuiRenderBuilder>at(keyWidth + (hasIcon ? 24 : 0), 0)
+			GuiGameElement.of((ItemStack) item)
 				.scale(1.5)
+				.at(keyWidth + (hasIcon ? 24 : 0), 0)
 				.render(graphics);
-			RenderSystem.disableDepthTest();
 		}
 
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
 }

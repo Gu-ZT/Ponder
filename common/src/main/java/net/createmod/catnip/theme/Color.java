@@ -2,9 +2,8 @@ package net.createmod.catnip.theme;
 
 import java.util.function.UnaryOperator;
 
-import javax.annotation.Nonnull;
-
 import org.joml.Vector3f;
+import org.jspecify.annotations.NonNull;
 
 import com.google.common.hash.Hashing;
 
@@ -13,6 +12,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
+// TODO - Move to using ARGB instead
 @SuppressWarnings("PointlessBitwiseExpression")
 public class Color {
 	public final static Color TRANSPARENT_BLACK = new Color(0, 0, 0, 0).setImmutable();
@@ -39,10 +39,10 @@ public class Color {
 
 	public Color(float r, float g, float b, float a) {
 		this(
-			(int) (0.5 + 0xff * Mth.clamp(r, 0, 1)),
-			(int) (0.5 + 0xff * Mth.clamp(g, 0, 1)),
-			(int) (0.5 + 0xff * Mth.clamp(b, 0, 1)),
-			(int) (0.5 + 0xff * Mth.clamp(a, 0, 1))
+			(int) (0.5 + 0xff * Math.clamp(r, 0, 1)),
+			(int) (0.5 + 0xff * Math.clamp(g, 0, 1)),
+			(int) (0.5 + 0xff * Math.clamp(b, 0, 1)),
+			(int) (0.5 + 0xff * Math.clamp(a, 0, 1))
 		);
 	}
 
@@ -177,23 +177,23 @@ public class Color {
 	}
 
 	public Color setRed(float r) {
-		return ensureMutable().setRedUnchecked((int) (0xff * Mth.clamp(r, 0, 1)));
+		return ensureMutable().setRedUnchecked((int) (0xff * Math.clamp(r, 0, 1)));
 	}
 
 	public Color setGreen(float g) {
-		return ensureMutable().setGreenUnchecked((int) (0xff * Mth.clamp(g, 0, 1)));
+		return ensureMutable().setGreenUnchecked((int) (0xff * Math.clamp(g, 0, 1)));
 	}
 
 	public Color setBlue(float b) {
-		return ensureMutable().setBlueUnchecked((int) (0xff * Mth.clamp(b, 0, 1)));
+		return ensureMutable().setBlueUnchecked((int) (0xff * Math.clamp(b, 0, 1)));
 	}
 
 	public Color setAlpha(float a) {
-		return ensureMutable().setAlphaUnchecked((int) (0xff * Mth.clamp(a, 0, 1)));
+		return ensureMutable().setAlphaUnchecked((int) (0xff * Math.clamp(a, 0, 1)));
 	}
 
 	public Color scaleAlpha(float factor) {
-		return ensureMutable().setAlphaUnchecked((int) (getAlpha() * Mth.clamp(factor, 0, 1)));
+		return ensureMutable().setAlphaUnchecked((int) (getAlpha() * Math.clamp(factor, 0, 1)));
 	}
 
 	/**
@@ -201,7 +201,7 @@ public class Color {
 	 * This method prevents the scaling to go below this threshold
 	 */
 	public Color scaleAlphaForText(float factor) {
-		return ensureMutable().setAlphaUnchecked(Math.max(0x05, (int) (getAlpha() * Mth.clamp(factor, 0, 1))));
+		return ensureMutable().setAlphaUnchecked(Math.max(0x05, (int) (getAlpha() * Math.clamp(factor, 0, 1))));
 	}
 
 	public Color mixWith(Color other, float weight) {
@@ -270,7 +270,7 @@ public class Color {
 
 	// ********* //
 
-	public static Color mixColors(@Nonnull Color c1, @Nonnull Color c2, float w) {
+	public static Color mixColors(@NonNull Color c1, @NonNull Color c2, float w) {
 		return new Color(
 			(int) (c1.getRed() + (c2.getRed() - c1.getRed()) * w),
 			(int) (c1.getGreen() + (c2.getGreen() - c1.getGreen()) * w),
@@ -279,7 +279,7 @@ public class Color {
 		);
 	}
 
-	public static Color mixColors(@Nonnull Couple<Color> colors, float w) {
+	public static Color mixColors(@NonNull Couple<Color> colors, float w) {
 		return mixColors(colors.getFirst(), colors.getSecond(), w);
 	}
 
@@ -326,5 +326,4 @@ public class Color {
 		return rainbowColor(Hashing.crc32().hashLong(l).asInt())
 			.mixWith(WHITE, 0.5f);
 	}
-
 }

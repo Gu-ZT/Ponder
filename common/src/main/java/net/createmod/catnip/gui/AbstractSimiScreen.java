@@ -3,23 +3,23 @@ package net.createmod.catnip.gui;
 import java.util.Collection;
 import java.util.List;
 
-import com.mojang.blaze3d.vertex.PoseStack;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.gui.widget.AbstractSimiWidget;
 import net.createmod.catnip.theme.Color;
-import net.createmod.ponder.mixin.client.accessor.ScreenAccessor;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 public abstract class AbstractSimiScreen extends Screen {
-
 	protected static final Color BACKGROUND_COLOR = new Color(0x50_101010, true);
 
 	protected int windowWidth, windowHeight;
@@ -34,17 +34,11 @@ public abstract class AbstractSimiScreen extends Screen {
 		this(CommonComponents.EMPTY);
 	}
 
-	/**
-	 * This method must be called before {@code super.init()}!
-	 */
 	protected void setWindowSize(int width, int height) {
 		windowWidth = width;
 		windowHeight = height;
 	}
 
-	/**
-	 * This method must be called before {@code super.init()}!
-	 */
 	protected void setWindowOffset(int xOffset, int yOffset) {
 		windowXOffset = xOffset;
 		windowYOffset = yOffset;
@@ -98,76 +92,89 @@ public abstract class AbstractSimiScreen extends Screen {
 	}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		partialTicks = NavigatableSimiScreen.currentlyRenderingPreviousScreen ? 0 : AnimationTickHolder.getPartialTicksUI();
-		PoseStack poseStack = graphics.pose();
+	protected void removeWidget(@Nullable GuiEventListener listener) {
+		if (listener != null) {
+			super.removeWidget(listener);
+		}
+	}
 
-		poseStack.pushPose();
-
-		prepareFrame();
-
-		renderMenuBackground(graphics);
-		renderWindowBackground(graphics, mouseX, mouseY, partialTicks);
-		renderWindow(graphics, mouseX, mouseY, partialTicks);
-
-		for (Renderable renderable : getRenderables())
-			renderable.render(graphics, mouseX, mouseY, partialTicks);
-
-		renderWindowForeground(graphics, mouseX, mouseY, partialTicks);
-
-		endFrame();
-
-		poseStack.popPose();
+	protected final List<Renderable> getRenderables() {
+		return this.renderables;
 	}
 
 	@Override
-	public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-		boolean keyPressed = super.keyPressed(keyCode, scanCode, modifiers);
-		if (keyPressed || getFocused() != null)
-			return keyPressed;
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		float partialTicks = NavigatableSimiScreen.currentlyRenderingPreviousScreen
+			? 0
+			: AnimationTickHolder.getPartialTicksUI();
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
 
-		if (this.minecraft.options.keyInventory.matches(keyCode, scanCode)) {
-			this.onClose();
+		graphics.pose().pushMatrix();
+
+		prepareFrame();
+		renderWindowBackground(graphics, mouseX, mouseY, partialTicks);
+		renderWindow(graphics, mouseX, mouseY, partialTicks);
+
+		for (Renderable renderable : getRenderables()) {
+			renderable.extractRenderState(graphics);
+		}
+
+		renderWindowForeground(graphics, mouseX, mouseY, partialTicks);
+		endFrame();
+
+		graphics.pose().popMatrix();
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		boolean keyPressed = super.keyPressed(event);
+		if (keyPressed || getFocused() instanceof EditBox) {
+			return keyPressed;
+		}
+		if (getFocused() != null) {
+			return false;
+		}
+		if (minecraft != null && minecraft.options.keyInventory.matches(event)) {
+			onClose();
 			return true;
 		}
 
 		boolean consumed = false;
-
 		for (GuiEventListener widget : children()) {
 			if (widget instanceof AbstractSimiWidget simiWidget) {
-				if (simiWidget.keyPressed(keyCode, scanCode, modifiers))
+				if (simiWidget.keyPressed(event)) {
 					consumed = true;
+				}
 			}
 		}
 
 		return consumed;
 	}
 
-	protected void prepareFrame() {
+	protected void prepareFrame() {}
+
+	protected void renderWindowBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+		extractBackground(graphics);
 	}
 
-	protected void renderWindowBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		renderBackground(graphics, mouseX, mouseY, partialTicks);
-	}
+	protected abstract void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks);
 
-	protected abstract void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks);
+	protected void renderWindowForeground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {}
 
-	protected void renderWindowForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-	}
-
-	protected void endFrame() {
-	}
+	protected void endFrame() {}
 
 	@Deprecated
-	protected void debugWindowArea(GuiGraphics graphics) {
+	protected void debugWindowArea(GuiGraphicsExtractor graphics) {
 		graphics.fill(guiLeft + windowWidth, guiTop + windowHeight, guiLeft, guiTop, 0xD3D3D3D3);
 	}
 
-	protected List<Renderable> getRenderables() {
-		return ((ScreenAccessor) this).catnip$getRenderables();
+	protected boolean isMouseOverWidget(AbstractWidget widget, int mouseX, int mouseY) {
+		return widget.isMouseOver(mouseX, mouseY);
 	}
 
 	@Override
+	@Nullable
 	public GuiEventListener getFocused() {
 		GuiEventListener focused = super.getFocused();
 		if (focused instanceof AbstractWidget && !focused.isFocused())
@@ -175,5 +182,4 @@ public abstract class AbstractSimiScreen extends Screen {
 		setFocused(focused);
 		return focused;
 	}
-
 }

@@ -1,9 +1,8 @@
 package net.createmod.catnip.gui.element;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public interface RenderElement extends FadableScreenElement {
-
 	static RenderElement of(ScreenElement renderable) {
 		return new AbstractRenderElement.SimpleRenderElement(renderable);
 	}
@@ -26,10 +25,14 @@ public interface RenderElement extends FadableScreenElement {
 
 	float getZ();
 
-	void render(GuiGraphics graphics);
+	void render(GuiGraphicsExtractor graphics);
+
+	default void submit(GuiGraphicsExtractor graphics) {
+		render(graphics);
+	}
 
 	@Override
-	default void render(GuiGraphics graphics, int x, int y, float alpha) {
+	default void render(GuiGraphicsExtractor graphics, int x, int y, float alpha) {
 		this.at(x, y).withAlpha(alpha).render(graphics);
 	}
 }

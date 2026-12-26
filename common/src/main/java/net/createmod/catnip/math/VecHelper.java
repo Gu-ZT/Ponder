@@ -1,13 +1,13 @@
 package net.createmod.catnip.math;
 
-import javax.annotation.Nullable;
-
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.jspecify.annotations.Nullable;
 
-import net.createmod.ponder.mixin.client.accessor.GameRendererAccessor;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.ClientAvatarState;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -15,17 +15,14 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.phys.Vec3;
 
 public class VecHelper {
-
 	public static final Vec3 CENTER_OF_ORIGIN = new Vec3(.5, .5, .5);
 
 	public static Vec3 rotate(Vec3 vec, Vec3 rotationVec) {
@@ -104,8 +101,8 @@ public class VecHelper {
 	}
 
 	public static boolean isVecPointingTowards(Vec3 vec, Direction direction) {
-		return Vec3.atLowerCornerOf(direction.getNormal())
-			.dot(vec.normalize()) > 0.125; // slight tolerance to activate perpendicular movement actors
+		// slight tolerance to activate perpendicular movement actors
+		return direction.getUnitVec3().dot(vec.normalize()) > 0.125;
 	}
 
 	public static Vec3 getCenterOf(Vec3i pos) {
@@ -126,7 +123,7 @@ public class VecHelper {
 	}
 
 	public static Vec3 axisAlingedPlaneOf(Direction face) {
-		return axisAlingedPlaneOf(Vec3.atLowerCornerOf(face.getNormal()));
+		return axisAlingedPlaneOf(face.getUnitVec3());
 	}
 
 	public static ListTag writeNBT(Vec3 vec) {
@@ -144,13 +141,15 @@ public class VecHelper {
 	}
 
 	public static Vec3 readNBT(ListTag list) {
-		if (list.isEmpty())
-			return Vec3.ZERO;
-		return new Vec3(list.getDouble(0), list.getDouble(1), list.getDouble(2));
+		return new Vec3(
+			list.getDoubleOr(0, 0),
+			list.getDoubleOr(1, 0),
+			list.getDoubleOr(2, 0)
+		);
 	}
 
 	public static Vec3 readNBTCompound(CompoundTag nbt) {
-		return readNBT(nbt.getList("V", Tag.TAG_DOUBLE));
+		return readNBT(nbt.getList("V").orElseThrow());
 	}
 
 	public static void write(Vec3 vec, FriendlyByteBuf buffer) {
@@ -203,8 +202,8 @@ public class VecHelper {
 	}
 
 	public static Vec3 clampComponentWise(Vec3 vec, float maxLength) {
-		return new Vec3(Mth.clamp(vec.x, -maxLength, maxLength), Mth.clamp(vec.y, -maxLength, maxLength),
-			Mth.clamp(vec.z, -maxLength, maxLength));
+		return new Vec3(Math.clamp(vec.x, -maxLength, maxLength), Math.clamp(vec.y, -maxLength, maxLength),
+			Math.clamp(vec.z, -maxLength, maxLength));
 	}
 
 	public static Vec3 componentMin(Vec3 vec1, Vec3 vec2) {
@@ -235,60 +234,6 @@ public class VecHelper {
 			return null;
 		double t = -lineDotDiff + Math.sqrt(delta);
 		return origin.add(lineDirection.scale(t));
-	}
-
-	// https://forums.minecraftforge.net/topic/88562-116solved-3d-to-2d-conversion/?do=findComment&comment=413573
-	// slightly modified
-	public static Vec3 projectToPlayerView(Vec3 target, float partialTicks) {
-		/*
-		 * The (centered) location on the screen of the given 3d point in the world.
-		 * Result is (dist right of center screen, dist up from center screen, if < 0,
-		 * then in front of view plane)
-		 */
-		Camera ari = Minecraft.getInstance().gameRenderer.getMainCamera();
-		Vec3 camera_pos = ari.getPosition();
-		Quaternionf camera_rotation_conj = new Quaternionf(ari.rotation());
-		camera_rotation_conj.conjugate();
-
-		Vector3f result3f = new Vector3f((float) (camera_pos.x - target.x), (float) (camera_pos.y - target.y),
-			(float) (camera_pos.z - target.z));
-		result3f.rotate(camera_rotation_conj);
-
-		// ----- compensate for view bobbing (if active) -----
-		// the following code adapted from GameRenderer::applyBobbing (to invert it)
-		Minecraft mc = Minecraft.getInstance();
-		if (mc.options.bobView().get()) {
-			Entity renderViewEntity = mc.getCameraEntity();
-			if (renderViewEntity instanceof Player playerEntity) {
-				float walkDist_modified = playerEntity.walkDist;
-
-				float f = walkDist_modified - playerEntity.walkDistO;
-				float f1 = -(walkDist_modified + f * partialTicks);
-				float f2 = Mth.lerp(partialTicks, playerEntity.oBob, playerEntity.bob);
-				Quaternionf q2 =
-					com.mojang.math.Axis.XP.rotationDegrees(Math.abs(Mth.cos(f1 * (float) Math.PI - 0.2F) * f2) * 5.0F);
-				q2.conjugate();
-				result3f.rotate(q2);
-
-				Quaternionf q1 =
-					com.mojang.math.Axis.ZP.rotationDegrees(Mth.sin(f1 * (float) Math.PI) * f2 * 3.0F);
-				q1.conjugate();
-				result3f.rotate(q1);
-
-				Vector3f bob_translation = new Vector3f((Mth.sin(f1 * (float) Math.PI) * f2 * 0.5F),
-					(-Math.abs(Mth.cos(f1 * (float) Math.PI) * f2)), 0.0f);
-				bob_translation.set(bob_translation.x(), -bob_translation.y(), bob_translation.z());// this is weird but hey, if it works
-				result3f.add(bob_translation);
-			}
-		}
-
-		// ----- adjust for fov -----
-		float fov = (float) ((GameRendererAccessor) mc.gameRenderer).catnip$callGetFov(ari, partialTicks, true);
-
-		float half_height = (float) mc.getWindow()
-			.getGuiScaledHeight() / 2;
-		float scale_factor = half_height / (result3f.z() * (float) Math.tan(Math.toRadians(fov / 2)));
-		return new Vec3(-result3f.x() * scale_factor, result3f.y() * scale_factor, result3f.z());
 	}
 
 	public static Vec3 bezier(Vec3 p1, Vec3 p2, Vec3 q1, Vec3 q2, float t) {
@@ -351,5 +296,43 @@ public class VecHelper {
 	public static double alignedDistanceToFace(Vec3 pos, BlockPos blockPos, Direction face) {
 		Axis axis = face.getAxis();
 		return Math.abs(getCoordinate(pos, axis) - (blockPos.get(axis) + (face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0)));
+	}
+
+	public static Vec3 projectToPlayerView(Vec3 target, float partialTicks) {
+		Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
+		Vec3 cameraPos = camera.position();
+		Quaternionf cameraRotationConj = new Quaternionf(camera.rotation()).conjugate();
+
+		Vector3f result3f = new Vector3f(
+			(float) (cameraPos.x - target.x),
+			(float) (cameraPos.y - target.y),
+			(float) (cameraPos.z - target.z)
+		);
+		result3f.rotate(cameraRotationConj);
+
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.options.bobView().get()) {
+			Entity renderViewEntity = mc.getCameraEntity();
+			if (renderViewEntity instanceof LocalPlayer playerEntity) {
+				ClientAvatarState avatarState = playerEntity.avatarState();
+				float f = avatarState.getBackwardsInterpolatedWalkDistance(partialTicks);
+				float f1 = avatarState.getInterpolatedBob(partialTicks);
+				Quaternionf q2 = com.mojang.math.Axis.XP.rotationDegrees(Math.abs(Mth.cos(f * (float) Math.PI - 0.2F) * f1) * 5.0F).conjugate();
+				result3f.rotate(q2);
+				Quaternionf q1 = com.mojang.math.Axis.ZP.rotationDegrees(Mth.sin(f * (float) Math.PI) * f1 * 3.0F).conjugate();
+				result3f.rotate(q1);
+				Vector3f bobTranslation = new Vector3f(
+					Mth.sin(f * (float) Math.PI) * f1 * 0.5F,
+					Math.abs(Mth.cos(f * (float) Math.PI) * f1),
+					0.0f
+				);
+				result3f.add(bobTranslation);
+			}
+		}
+
+		float fov = mc.options.fov().get();
+		float halfHeight = (float) mc.getWindow().getGuiScaledHeight() / 2f;
+		float scaleFactor = halfHeight / (result3f.z() * (float) Math.tan(Math.toRadians(fov / 2.0)));
+		return new Vec3(-result3f.x() * scaleFactor, result3f.y() * scaleFactor, result3f.z());
 	}
 }

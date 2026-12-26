@@ -1,43 +1,51 @@
 package net.createmod.catnip.impl.client.render.model;
 
+import org.jetbrains.annotations.UnknownNullability;
+
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceMap;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
 import net.createmod.catnip.client.render.model.ShadeSeparatedBufferSource;
 import net.createmod.catnip.client.render.model.ShadeSeparatedResultConsumer;
-import net.minecraft.client.renderer.RenderType;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
+import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.rendertype.RenderType;
 
-class DefaultShadeSeparatedBufferSource implements ShadeSeparatedBufferSource {
-	private static final RenderType[] CHUNK_LAYERS = RenderType.chunkBufferLayers().toArray(RenderType[]::new);
-	private static final int CHUNK_LAYER_AMOUNT = CHUNK_LAYERS.length;
-
-	private final MeshEmitter[] emitters = new MeshEmitter[CHUNK_LAYER_AMOUNT];
+public class DefaultShadeSeparatedBufferSource implements ShadeSeparatedBufferSource {
 	private final Reference2ReferenceMap<RenderType, MeshEmitter> emitterMap = new Reference2ReferenceOpenHashMap<>();
+	@UnknownNullability
+	private ShadeSeparatedResultConsumer resultConsumer;
 
-	DefaultShadeSeparatedBufferSource() {
-		for (int layerIndex = 0; layerIndex < CHUNK_LAYER_AMOUNT; layerIndex++) {
-			RenderType renderType = CHUNK_LAYERS[layerIndex];
-			MeshEmitter emitter = new MeshEmitter(renderType);
-			emitters[layerIndex] = emitter;
-			emitterMap.put(renderType, emitter);
+	public DefaultShadeSeparatedBufferSource() {
+		for (ChunkSectionLayer layer : ChunkSectionLayer.values()) {
+			RenderType renderType = SuperRenderTypeBuffer.convertLayerToType(layer);
+			emitterMap.put(renderType, new MeshEmitter(renderType, layer.bufferSize()));
 		}
 	}
 
 	public void prepare(ShadeSeparatedResultConsumer resultConsumer) {
-		for (MeshEmitter emitter : emitters) {
+		this.resultConsumer = resultConsumer;
+		for (MeshEmitter emitter : emitterMap.values()) {
 			emitter.prepare(resultConsumer);
 		}
 	}
 
 	public void end() {
-		for (MeshEmitter emitter : emitters) {
+		for (MeshEmitter emitter : emitterMap.values()) {
 			emitter.end();
 		}
+		this.resultConsumer = null;
 	}
 
 	@Override
 	public VertexConsumer getBuffer(RenderType chunkRenderType, boolean shade) {
-		return emitterMap.get(chunkRenderType).getBuffer(shade);
+		MeshEmitter emitter = emitterMap.get(chunkRenderType);
+		if (emitter == null) {
+			emitter = new MeshEmitter(chunkRenderType, RenderType.TRANSIENT_BUFFER_SIZE);
+			emitter.prepare(resultConsumer);
+			emitterMap.put(chunkRenderType, emitter);
+		}
+		return emitter.getBuffer(shade);
 	}
 }

@@ -4,11 +4,11 @@ import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 
 import com.google.common.base.Strings;
 
 import net.createmod.catnip.data.Couple;
-import net.createmod.catnip.platform.CatnipClientServices;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -17,11 +17,9 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 public final class FontHelper {
-
 	public static final int MAX_WIDTH_PER_LINE = 200;
 
-	private FontHelper() {
-	}
+	private FontHelper() {}
 
 	public static Style styleFromColor(ChatFormatting color) {
 		return Style.EMPTY.applyFormat(color);
@@ -39,36 +37,30 @@ public final class FontHelper {
 		return cutTextComponent(c, palette.primary(), palette.highlight());
 	}
 
-	public static List<Component> cutStringTextComponent(String s, Style primaryStyle,
-														 Style highlightStyle) {
+	public static List<Component> cutStringTextComponent(String s, Style primaryStyle, Style highlightStyle) {
 		return cutTextComponent(Component.literal(s), primaryStyle, highlightStyle);
 	}
 
-	public static List<Component> cutTextComponent(Component c, Style primaryStyle,
-												   Style highlightStyle) {
+	public static List<Component> cutTextComponent(Component c, Style primaryStyle, Style highlightStyle) {
 		return cutTextComponent(c, primaryStyle, highlightStyle, 0);
 	}
 
-	public static List<Component> cutStringTextComponent(String c, Style primaryStyle,
-														 Style highlightStyle, int indent) {
+	public static List<Component> cutStringTextComponent(String c, Style primaryStyle, Style highlightStyle, int indent) {
 		return cutTextComponent(Component.literal(c), primaryStyle, highlightStyle, indent);
 	}
 
-	public static List<Component> cutTextComponent(Component c, Style primaryStyle,
-												   Style highlightStyle, int indent) {
+	public static List<Component> cutTextComponent(Component c, Style primaryStyle, Style highlightStyle, int indent) {
 		String s = c.getString();
 
-		// Split words
+		Locale locale = Minecraft.getInstance().getLanguageManager().getJavaLocale();
 		List<String> words = new LinkedList<>();
-		BreakIterator iterator = BreakIterator.getLineInstance(CatnipClientServices.CLIENT_HOOKS.getCurrentLocale());
+		BreakIterator iterator = BreakIterator.getLineInstance(locale);
 		iterator.setText(s);
 		int start = iterator.first();
 		for (int end = iterator.next(); end != BreakIterator.DONE; start = end, end = iterator.next()) {
-			String word = s.substring(start, end);
-			words.add(word);
+			words.add(s.substring(start, end));
 		}
 
-		// Apply hard wrap
 		Font font = Minecraft.getInstance().font;
 		List<String> lines = new LinkedList<>();
 		StringBuilder currentLine = new StringBuilder();
@@ -77,8 +69,7 @@ public final class FontHelper {
 			int newWidth = font.width(word.replaceAll("_", ""));
 			if (width + newWidth > MAX_WIDTH_PER_LINE) {
 				if (width > 0) {
-					String line = currentLine.toString();
-					lines.add(line);
+					lines.add(currentLine.toString());
 					currentLine = new StringBuilder();
 					width = 0;
 				} else {
@@ -93,7 +84,6 @@ public final class FontHelper {
 			lines.add(currentLine.toString());
 		}
 
-		// Format
 		MutableComponent lineStart = Component.literal(Strings.repeat(" ", indent));
 		lineStart.withStyle(primaryStyle);
 		List<Component> formattedLines = new ArrayList<>(lines.size());
@@ -107,7 +97,6 @@ public final class FontHelper {
 				currentComponent.append(Component.literal(part).withStyle(styles.get(currentlyHighlighted)));
 				currentlyHighlighted = !currentlyHighlighted;
 			}
-
 			formattedLines.add(currentComponent);
 			currentlyHighlighted = !currentlyHighlighted;
 		}
@@ -135,5 +124,4 @@ public final class FontHelper {
 			return new Palette(styleFromColor(primary), styleFromColor(highlight));
 		}
 	}
-
 }

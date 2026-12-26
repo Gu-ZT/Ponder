@@ -1,10 +1,14 @@
 package net.createmod.catnip.animation;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
+
+import com.mojang.serialization.Codec;
 
 import net.createmod.catnip.math.AngleHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 public class LerpedFloat {
 
@@ -113,6 +117,27 @@ public class LerpedFloat {
 		forcedSync = true;
 	}
 
+	public void write(ValueOutput output) {
+		output.putFloat("Speed", chaseSpeed);
+		output.putFloat("Target", chaseTarget);
+		output.putFloat("Value", value);
+		if (forcedSync)
+			output.putBoolean("Force", true);
+		forcedSync = false;
+	}
+
+	public void read(ValueInput input, boolean clientPacket) {
+		if (!clientPacket || input.getBooleanOr("Force", false))
+			// ValueInput only provides "getFloatOr", but we need the optional behaviour...
+			input.read("Value", Codec.FLOAT).ifPresent(this::startWithValue);
+		readChaser(input);
+	}
+
+	protected void readChaser(ValueInput input) {
+		input.read("Speed", Codec.FLOAT).ifPresent(i -> chaseSpeed = i);
+		input.read("Target", Codec.FLOAT).ifPresent(i -> chaseTarget = i);
+	}
+
 	public CompoundTag writeNBT() {
 		CompoundTag compoundNBT = new CompoundTag();
 		compoundNBT.putFloat("Speed", chaseSpeed);
@@ -125,14 +150,10 @@ public class LerpedFloat {
 	}
 
 	public void readNBT(CompoundTag compoundNBT, boolean clientPacket) {
-		if (!clientPacket || compoundNBT.contains("Force"))
-			startWithValue(compoundNBT.getFloat("Value"));
-		readChaser(compoundNBT);
-	}
-
-	protected void readChaser(CompoundTag compoundNBT) {
-		chaseSpeed = compoundNBT.getFloat("Speed");
-		chaseTarget = compoundNBT.getFloat("Target");
+		if (!clientPacket || compoundNBT.getBooleanOr("Force", false))
+			startWithValue(compoundNBT.getFloatOr("Value", value));
+		chaseSpeed = compoundNBT.getFloatOr("Speed", chaseSpeed);
+		chaseTarget = compoundNBT.getFloatOr("Target", chaseTarget);
 	}
 
 	@FunctionalInterface
@@ -145,10 +166,10 @@ public class LerpedFloat {
 
 		Chaser IDLE = (c, s, t) -> (float) c;
 		Chaser EXP = exp(Double.MAX_VALUE);
-		Chaser LINEAR = (c, s, t) -> (float) (c + Mth.clamp(t - c, -s, s));
+		Chaser LINEAR = (c, s, t) -> (float) (c + Math.clamp(t - c, -s, s));
 
 		static Chaser exp(double maxEffectiveSpeed) {
-			return (c, s, t) -> (float) (c + Mth.clamp((t - c) * s, -maxEffectiveSpeed, maxEffectiveSpeed));
+			return (c, s, t) -> (float) (c + Math.clamp((t - c) * s, -maxEffectiveSpeed, maxEffectiveSpeed));
 		}
 
 		float chase(double current, double speed, double target);

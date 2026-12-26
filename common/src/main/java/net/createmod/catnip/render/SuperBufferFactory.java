@@ -1,22 +1,30 @@
 package net.createmod.catnip.render;
 
-import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
 
-import dev.engine_room.flywheel.lib.model.baked.EmptyVirtualBlockGetter;
-import net.createmod.catnip.client.render.model.BakedModelBufferer;
-import net.createmod.catnip.client.render.model.ShadeSeparatedResultConsumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockModelLighter;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class SuperBufferFactory {
-
 	private static final ThreadLocal<ThreadLocalObjects> THREAD_LOCAL_OBJECTS = ThreadLocal.withInitial(ThreadLocalObjects::new);
+	private static final BlockModelLighter LIGHTER = new BlockModelLighter();
 
 	private static SuperBufferFactory instance = new SuperBufferFactory();
 
@@ -24,7 +32,7 @@ public class SuperBufferFactory {
 		return instance;
 	}
 
-	static void setInstance(SuperBufferFactory factory) {
+	public static void setInstance(SuperBufferFactory factory) {
 		instance = factory;
 	}
 
@@ -33,29 +41,57 @@ public class SuperBufferFactory {
 	}
 
 	public SuperByteBuffer createForBlock(BlockState renderedState) {
-		return createForBlock(Minecraft.getInstance().getBlockRenderer().getBlockModel(renderedState), renderedState);
+		return createForBlock(
+			Minecraft.getInstance().getModelManager().getBlockStateModelSet().get(renderedState),
+			renderedState
+		);
 	}
 
-	public SuperByteBuffer createForBlock(BakedModel model, BlockState referenceState) {
+	public SuperByteBuffer createForBlock(@Nullable BlockStateModel model, BlockState referenceState) {
 		return createForBlock(model, referenceState, new PoseStack());
 	}
 
-	public SuperByteBuffer createForBlock(BakedModel model, BlockState state, @Nullable PoseStack poseStack) {
-		ThreadLocalObjects objects = THREAD_LOCAL_OBJECTS.get();
-		SbbBuilder sbbBuilder = objects.sbbBuilder;
-		sbbBuilder.prepare();
-		BakedModelBufferer.bufferModel(model, BlockPos.ZERO, EmptyVirtualBlockGetter.FULL_DARK, state, poseStack, sbbBuilder);
-		return sbbBuilder.build();
-	}
-
-	private static class SbbBuilder extends SuperByteBufferBuilder implements ShadeSeparatedResultConsumer {
-		@Override
-		public void accept(RenderType renderType, boolean shaded, MeshData data) {
-			add(data, shaded);
+	public SuperByteBuffer createForBlock(@Nullable BlockStateModel model, BlockState state, @Nullable PoseStack poseStack) {
+		if (model == null) {
+			return new ShadeSeparatingSuperByteBuffer(new TemplateMesh(0));
 		}
+
+		ThreadLocalObjects objects = THREAD_LOCAL_OBJECTS.get();
+		ShadedBlockSbbBuilder builder = objects.sbbBuilder;
+		PoseStack ms = poseStack != null ? poseStack : objects.identityPoseStack;
+		BlockAndTintGetter level = BlockAndTintGetter.EMPTY;
+
+		List<BlockStateModelPart> parts = new ArrayList<>();
+		model.collectParts(RandomSource.create(state.getSeed(BlockPos.ZERO)), parts);
+
+		builder.begin();
+		QuadInstance instance = objects.quadInstance;
+		instance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+		instance.setLightCoords(LightCoordsUtil.FULL_BRIGHT);
+		instance.setColor(0xFFFFFFFF);
+
+		PoseStack.Pose pose = ms.last();
+		for (Direction dir : Direction.values()) {
+			for (BlockStateModelPart part : parts) {
+				for (BakedQuad quad : part.getQuads(dir)) {
+					LIGHTER.prepareQuadFlat(level, state, BlockPos.ZERO, 0, quad, instance);
+					builder.putBakedQuad(pose, quad, instance);
+				}
+			}
+		}
+		for (BlockStateModelPart part : parts) {
+			for (BakedQuad quad : part.getQuads(null)) {
+				LIGHTER.prepareQuadFlat(level, state, BlockPos.ZERO, 0, quad, instance);
+				builder.putBakedQuad(pose, quad, instance);
+			}
+		}
+
+		return builder.end();
 	}
 
 	private static class ThreadLocalObjects {
-		public final SbbBuilder sbbBuilder = new SbbBuilder();
+		public final PoseStack identityPoseStack = new PoseStack();
+		public final ShadedBlockSbbBuilder sbbBuilder = ShadedBlockSbbBuilder.create();
+		public final QuadInstance quadInstance = new QuadInstance();
 	}
 }

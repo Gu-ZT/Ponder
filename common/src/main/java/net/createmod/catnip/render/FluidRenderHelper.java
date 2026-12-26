@@ -7,32 +7,93 @@ import com.mojang.math.Axis;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.platform.CatnipServices;
 import net.createmod.catnip.platform.services.ModFluidHelper;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
+import net.minecraft.client.renderer.block.FluidModel;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.fluids.FluidStack;
 
 public final class FluidRenderHelper<T> {
-	public void renderFluidBox(FluidState fluid, float xMin, float yMin, float zMin, float xMax, float yMax, float zMax,
-							   MultiBufferSource buffer, PoseStack ms, int light, boolean renderBottom, boolean invertGasses) {
+	public FluidRenderHelper() {
+	}
+
+	// --- Ponder generic instance methods ---
+
+	public void renderFluidBox(
+		FluidState fluid,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		SuperRenderTypeBuffer buffer, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
 		this.renderFluidBox(fluid, xMin, yMin, zMin, xMax, yMax, zMax, getFluidBuilder(buffer), ms, light, renderBottom, invertGasses);
 	}
 
-	public void renderFluidBox(FluidState fluid, float xMin, float yMin, float zMin, float xMax,
-							   float yMax, float zMax, VertexConsumer builder, PoseStack ms, int light, boolean renderBottom, boolean invertGasses) {
+	public void renderFluidBox(
+		FluidState fluid,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		OrderedSubmitNodeCollector submitNode, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		submitNode.submitCustomGeometry(ms, PonderRenderTypes.fluid(), (pose, vertexConsumer) -> {
+			PoseStack copy = new PoseStack();
+			copy.last().pose().set(pose.pose());
+			copy.last().normal().set(pose.normal());
+			this.renderFluidBox(fluid, xMin, yMin, zMin, xMax, yMax, zMax, vertexConsumer, copy, light, renderBottom, invertGasses);
+		});
+	}
+
+	public void renderFluidBox(
+		FluidState fluid,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		VertexConsumer builder, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
 		this.renderFluidBox(this.helper().toStack(fluid), xMin, yMin, zMin, xMax, yMax, zMax, builder, ms, light, renderBottom, invertGasses);
 	}
 
-	public void renderFluidBox(T fluid, float xMin, float yMin, float zMin, float xMax,
-							   float yMax, float zMax, MultiBufferSource buffer, PoseStack ms, int light, boolean renderBottom, boolean invertGasses) {
+	public void renderFluidBox(
+		T fluid,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		SuperRenderTypeBuffer buffer, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
 		this.renderFluidBox(fluid, xMin, yMin, zMin, xMax, yMax, zMax, getFluidBuilder(buffer), ms, light, renderBottom, invertGasses);
 	}
 
-	public void renderFluidBox(T fluid, float xMin, float yMin, float zMin, float xMax, float yMax, float zMax,
-							   VertexConsumer builder, PoseStack ms, int light, boolean renderBottom, boolean invertGasses) {
+	public void renderFluidBox(
+		T fluid,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		OrderedSubmitNodeCollector submitNode, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		submitNode.submitCustomGeometry(ms, PonderRenderTypes.fluid(), (pose, vertexConsumer) -> {
+			PoseStack copy = new PoseStack();
+			copy.last().pose().set(pose.pose());
+			copy.last().normal().set(pose.normal());
+			this.renderFluidBox(fluid, xMin, yMin, zMin, xMax, yMax, zMax, vertexConsumer, copy, light, renderBottom, invertGasses);
+		});
+	}
+
+	public void renderFluidBox(
+		T fluid,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		VertexConsumer builder, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
 		ModFluidHelper<T> helper = this.helper();
 
 		TextureAtlasSprite fluidTexture = helper.getStillTextureOrMissing(fluid);
@@ -46,56 +107,168 @@ public final class FluidRenderHelper<T> {
 		ms.pushPose();
 		if (invertGasses && helper.isLighterThanAir(fluid)) {
 			ms.translate(center.x, center.y, center.z);
-			ms.mulPose(Axis.XP.rotationDegrees(180));
+			ms.rotate(Axis.XP.rotationDegrees(180));
 			ms.translate(-center.x, -center.y, -center.z);
 		}
 
+		renderFluidFaces(xMin, yMin, zMin, xMax, yMax, zMax, builder, ms.last(), light, color, fluidTexture, renderBottom);
+
+		ms.popPose();
+	}
+
+	// --- Static helpers (Create 26.4.1 compat superset) ---
+
+	public static void submitFluidBox(
+		FluidStack fluidStack,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		OrderedSubmitNodeCollector submitNode, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		submitNode.submitCustomGeometry(ms, RenderTypes.translucentMovingBlock(), (pose, vertexConsumer) ->
+			renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, vertexConsumer, pose, light, renderBottom)
+		);
+	}
+
+	public static void renderFluidBox(
+		FluidStack fluidStack,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		OrderedSubmitNodeCollector submitNode, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		submitFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, submitNode, ms, light, renderBottom, invertGasses);
+	}
+
+	public static void renderFluidBox(
+		FluidStack fluidStack,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		SuperRenderTypeBuffer buffer, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, getFluidBuilder(buffer), ms, light, renderBottom, invertGasses);
+	}
+
+	public static void renderFluidBox(
+		FluidStack fluidStack,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		VertexConsumer builder, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		ms.pushPose();
+		renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, builder, ms.last(), light, renderBottom);
+		ms.popPose();
+	}
+
+	public static void renderFluidBox(
+		Fluid fluid, int amount,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		OrderedSubmitNodeCollector submitNode, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		submitFluidBox(new FluidStack(fluid, amount), xMin, yMin, zMin, xMax, yMax, zMax, submitNode, ms, light, renderBottom, invertGasses);
+	}
+
+	public static void renderFluidBox(
+		Fluid fluid, int amount,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		SuperRenderTypeBuffer buffer, PoseStack ms,
+		int light, boolean renderBottom, boolean invertGasses
+	) {
+		renderFluidBox(new FluidStack(fluid, amount), xMin, yMin, zMin, xMax, yMax, zMax, buffer, ms, light, renderBottom, invertGasses);
+	}
+
+	private static void renderFluidBox(
+		FluidStack fluidStack,
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		VertexConsumer builder, PoseStack.Pose peek,
+		int light, boolean renderBottom
+	) {
+		if (fluidStack.isEmpty())
+			return;
+
+		FluidState fluidState = fluidStack.getFluid().defaultFluidState();
+		FluidModel fluidModel = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(fluidState);
+		TextureAtlasSprite fluidTexture = fluidModel.stillMaterial().sprite();
+		int color = fluidModel.fluidTintSource() != null
+			? fluidModel.fluidTintSource().color(fluidState)
+			: 0xFFFFFFFF;
+		if ((color & 0xFF000000) == 0) {
+			color |= 0xFF000000;
+		}
+
+		renderFluidFaces(xMin, yMin, zMin, xMax, yMax, zMax, builder, peek, light, color, fluidTexture, renderBottom);
+	}
+
+	private static void renderFluidFaces(
+		float xMin, float yMin, float zMin,
+		float xMax, float yMax, float zMax,
+		VertexConsumer builder, PoseStack.Pose peek,
+		int light, int color, TextureAtlasSprite fluidTexture, boolean renderBottom
+	) {
 		for (Direction side : Iterate.directions) {
 			if (side == Direction.DOWN && !renderBottom)
 				continue;
 
 			boolean positive = side.getAxisDirection() == Direction.AxisDirection.POSITIVE;
-			if (side.getAxis()
-				.isHorizontal()) {
+			if (side.getAxis().isHorizontal()) {
 				if (side.getAxis() == Direction.Axis.X) {
 					renderStillTiledFace(side, zMin, yMin, zMax, yMax, positive ? xMax : xMin,
-						builder, ms, light, color, fluidTexture);
+						builder, peek, light, color, fluidTexture);
 				} else {
 					renderStillTiledFace(side, xMin, yMin, xMax, yMax, positive ? zMax : zMin,
-						builder, ms, light, color, fluidTexture);
+						builder, peek, light, color, fluidTexture);
 				}
 			} else {
 				renderStillTiledFace(side, xMin, zMin, xMax, zMax, positive ? yMax : yMin,
-					builder, ms, light, color, fluidTexture);
+					builder, peek, light, color, fluidTexture);
 			}
 		}
-
-		ms.popPose();
 	}
 
-	public static VertexConsumer getFluidBuilder(MultiBufferSource buffer) {
+	public static VertexConsumer getFluidBuilder(SuperRenderTypeBuffer buffer) {
 		return buffer.getBuffer(PonderRenderTypes.fluid());
 	}
 
-	public static void renderStillTiledFace(Direction dir, float left, float down, float right, float up,
-											float depth, VertexConsumer builder, PoseStack ms, int light, int color, TextureAtlasSprite texture) {
-		renderTiledFace(dir, left, down, right, up, depth, builder, ms, light, color, texture, 1);
+	public static void renderStillTiledFace(
+		Direction dir, float left, float down, float right, float up,
+		float depth, VertexConsumer builder, PoseStack ms, int light, int color, TextureAtlasSprite texture
+	) {
+		renderStillTiledFace(dir, left, down, right, up, depth, builder, ms.last(), light, color, texture);
 	}
 
-	public static void renderTiledFace(Direction dir, float left, float down, float right, float up,
-									   float depth, VertexConsumer builder, PoseStack ms, int light, int color, TextureAtlasSprite texture,
-									   float textureScale) {
+	public static void renderStillTiledFace(
+		Direction dir, float left, float down, float right, float up,
+		float depth, VertexConsumer builder, PoseStack.Pose peek, int light, int color, TextureAtlasSprite texture
+	) {
+		renderTiledFace(dir, left, down, right, up, depth, builder, peek, light, color, texture, 1);
+	}
+
+	public static void renderTiledFace(
+		Direction dir, float left, float down, float right, float up,
+		float depth, VertexConsumer builder, PoseStack ms, int light, int color, TextureAtlasSprite texture,
+		float textureScale
+	) {
+		renderTiledFace(dir, left, down, right, up, depth, builder, ms.last(), light, color, texture, textureScale);
+	}
+
+	public static void renderTiledFace(
+		Direction dir, float left, float down, float right, float up,
+		float depth, VertexConsumer builder, PoseStack.Pose peek, int light, int color, TextureAtlasSprite texture,
+		float textureScale
+	) {
 		boolean positive = dir.getAxisDirection() == Direction.AxisDirection.POSITIVE;
 		boolean horizontal = dir.getAxis().isHorizontal();
 		boolean x = dir.getAxis() == Direction.Axis.X;
 
-		float shrink = texture.uvShrinkRatio() * 0.25f * textureScale;
-		float centerU = texture.getU0() + (texture.getU1() - texture.getU0()) * 0.5f * textureScale;
-		float centerV = texture.getV0() + (texture.getV1() - texture.getV0()) * 0.5f * textureScale;
-
 		float f;
-		float x2 = 0;
-		float y2 = 0;
+		float x2;
+		float y2;
 		float u1, u2;
 		float v1, v2;
 		for (float x1 = left; x1 < right; x1 = x2) {
@@ -109,8 +282,7 @@ public final class FluidRenderHelper<T> {
 				u1 = texture.getU((x1 - f) * textureScale);
 				u2 = texture.getU((x2 - f) * textureScale);
 			}
-			u1 = Mth.lerp(shrink, u1, centerU);
-			u2 = Mth.lerp(shrink, u2, centerU);
+
 			for (float y1 = down; y1 < up; y1 = y2) {
 				f = Mth.floor(y1);
 				y2 = Math.min(f + 1, up);
@@ -122,48 +294,45 @@ public final class FluidRenderHelper<T> {
 					v1 = texture.getV((f - y2) * textureScale);
 					v2 = texture.getV((f - y1) * textureScale);
 				}
-				v1 = Mth.lerp(shrink, v1, centerV);
-				v2 = Mth.lerp(shrink, v2, centerV);
 
 				if (horizontal) {
 					if (x) {
-						putVertex(builder, ms, depth, y2, positive ? x2 : x1, color, u1, v1, dir, light);
-						putVertex(builder, ms, depth, y1, positive ? x2 : x1, color, u1, v2, dir, light);
-						putVertex(builder, ms, depth, y1, positive ? x1 : x2, color, u2, v2, dir, light);
-						putVertex(builder, ms, depth, y2, positive ? x1 : x2, color, u2, v1, dir, light);
+						putVertex(builder, peek, depth, y2, positive ? x2 : x1, color, u1, v1, dir, light);
+						putVertex(builder, peek, depth, y1, positive ? x2 : x1, color, u1, v2, dir, light);
+						putVertex(builder, peek, depth, y1, positive ? x1 : x2, color, u2, v2, dir, light);
+						putVertex(builder, peek, depth, y2, positive ? x1 : x2, color, u2, v1, dir, light);
 					} else {
-						putVertex(builder, ms, positive ? x1 : x2, y2, depth, color, u1, v1, dir, light);
-						putVertex(builder, ms, positive ? x1 : x2, y1, depth, color, u1, v2, dir, light);
-						putVertex(builder, ms, positive ? x2 : x1, y1, depth, color, u2, v2, dir, light);
-						putVertex(builder, ms, positive ? x2 : x1, y2, depth, color, u2, v1, dir, light);
+						putVertex(builder, peek, positive ? x1 : x2, y2, depth, color, u1, v1, dir, light);
+						putVertex(builder, peek, positive ? x1 : x2, y1, depth, color, u1, v2, dir, light);
+						putVertex(builder, peek, positive ? x2 : x1, y1, depth, color, u2, v2, dir, light);
+						putVertex(builder, peek, positive ? x2 : x1, y2, depth, color, u2, v1, dir, light);
 					}
 				} else {
-					putVertex(builder, ms, x1, depth, positive ? y1 : y2, color, u1, v1, dir, light);
-					putVertex(builder, ms, x1, depth, positive ? y2 : y1, color, u1, v2, dir, light);
-					putVertex(builder, ms, x2, depth, positive ? y2 : y1, color, u2, v2, dir, light);
-					putVertex(builder, ms, x2, depth, positive ? y1 : y2, color, u2, v1, dir, light);
+					putVertex(builder, peek, x1, depth, positive ? y1 : y2, color, u1, v1, dir, light);
+					putVertex(builder, peek, x1, depth, positive ? y2 : y1, color, u1, v2, dir, light);
+					putVertex(builder, peek, x2, depth, positive ? y2 : y1, color, u2, v2, dir, light);
+					putVertex(builder, peek, x2, depth, positive ? y1 : y2, color, u2, v1, dir, light);
 				}
 			}
 		}
 	}
 
-	private static void putVertex(VertexConsumer builder, PoseStack ms, float x, float y, float z, int color, float u,
-								  float v, Direction face, int light) {
-
-		Vec3i normal = face.getNormal();
-		PoseStack.Pose peek = ms.last();
-		int a = color >> 24 & 0xff;
-		int r = color >> 16 & 0xff;
-		int g = color >> 8 & 0xff;
-		int b = color & 0xff;
+	private static void putVertex(
+		VertexConsumer builder, PoseStack.Pose peek,
+		float x, float y, float z, int color, float u, float v, Direction face, int light
+	) {
+		Vec3i normal = face.getUnitVec3i();
+		int a = (color >> 24) & 0xFF;
+		int r = (color >> 16) & 0xFF;
+		int g = (color >> 8) & 0xFF;
+		int b = color & 0xFF;
 
 		builder.addVertex(peek.pose(), x, y, z)
 			.setColor(r, g, b, a)
 			.setUv(u, v)
-			//.overlayCoords(OverlayTexture.NO_OVERLAY)
+			.setOverlay(OverlayTexture.NO_OVERLAY)
 			.setLight(light)
-			.setNormal(peek.copy(), normal.getX(), normal.getY(), normal.getZ())
-		;
+			.setNormal(peek, normal.getX(), normal.getY(), normal.getZ());
 	}
 
 	@SuppressWarnings("unchecked")
@@ -171,4 +340,3 @@ public final class FluidRenderHelper<T> {
 		return (ModFluidHelper<T>) CatnipServices.FLUID_HELPER;
 	}
 }
-

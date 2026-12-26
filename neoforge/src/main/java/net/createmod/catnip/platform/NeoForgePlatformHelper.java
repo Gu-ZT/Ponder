@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
+import dev.anvilcraft.lib.v2.util.DistExecutor;
 import net.createmod.catnip.config.ui.ConfigScreen;
 import net.createmod.catnip.platform.services.PlatformHelper;
 import net.neoforged.api.distmarker.Dist;
@@ -20,7 +21,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public Env getEnv() {
-		return FMLLoader.getDist() == Dist.CLIENT ? Env.CLIENT : Env.SERVER;
+		return FMLLoader.getCurrent().getDist() == Dist.CLIENT ? Env.CLIENT : Env.SERVER;
 	}
 
 	@Override
@@ -30,7 +31,7 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 
 	@Override
 	public boolean isDevelopmentEnvironment() {
-		return !FMLLoader.isProduction();
+		return !FMLLoader.getCurrent().isProduction();
 	}
 
 	@Override
@@ -44,21 +45,17 @@ public class NeoForgePlatformHelper implements PlatformHelper {
 	@Override
 	public String getModDisplayName(String modId) {
 		return ModList.get().getModContainerById(modId)
-				.map(mod -> mod.getModInfo().getDisplayName())
-				.orElse(ConfigScreen.toHumanReadable(modId));
+			.map(mod -> mod.getModInfo().getDisplayName())
+			.orElse(ConfigScreen.toHumanReadable(modId));
 	}
 
 	@Override
 	public void executeOnClientOnly(Supplier<Runnable> toRun) {
-		if (CatnipServices.PLATFORM.getEnv().isClient()) {
-			toRun.get().run();
-		}
+		DistExecutor.run(Dist.CLIENT, toRun);
 	}
 
 	@Override
 	public void executeOnServerOnly(Supplier<Runnable> toRun) {
-		if (CatnipServices.PLATFORM.getEnv().isServer()) {
-			toRun.get().run();
-		}
+		DistExecutor.run(Dist.DEDICATED_SERVER, toRun);
 	}
 }

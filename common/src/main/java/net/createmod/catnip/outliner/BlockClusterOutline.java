@@ -15,7 +15,7 @@ import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.render.BindableTexture;
 import net.createmod.catnip.render.PonderRenderTypes;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
@@ -23,7 +23,6 @@ import net.minecraft.core.Direction.AxisDirection;
 import net.minecraft.world.phys.Vec3;
 
 public class BlockClusterOutline extends Outline {
-
 	private final Cluster cluster;
 
 	protected final Vector3f pos0Temp = new Vector3f();
@@ -61,7 +60,7 @@ public class BlockClusterOutline extends Outline {
 			cluster.anchor.getZ() - camera.z);
 
 		PoseStack.Pose pose = ms.last();
-		RenderType renderType = PonderRenderTypes.outlineTranslucent(faceTexture.getLocation(), true);
+		RenderType renderType = PonderRenderTypes.outlineTranslucent(faceTexture.getId(), true);
 		VertexConsumer consumer = buffer.getLateBuffer(renderType);
 
 		cluster.visibleFaces.forEach((face, axisDirection) -> {
@@ -103,7 +102,6 @@ public class BlockClusterOutline extends Outline {
 	public static void loadFaceData(Direction face, Vector3f pos0, Vector3f pos1, Vector3f pos2, Vector3f pos3, Vector3f normal) {
 		switch (face) {
 			case DOWN -> {
-				// 0 1 2 3
 				pos0.set(0, 0, 1);
 				pos1.set(0, 0, 0);
 				pos2.set(1, 0, 0);
@@ -111,7 +109,6 @@ public class BlockClusterOutline extends Outline {
 				normal.set(0, -1, 0);
 			}
 			case UP -> {
-				// 4 5 6 7
 				pos0.set(0, 1, 0);
 				pos1.set(0, 1, 1);
 				pos2.set(1, 1, 1);
@@ -119,7 +116,6 @@ public class BlockClusterOutline extends Outline {
 				normal.set(0, 1, 0);
 			}
 			case NORTH -> {
-				// 7 2 1 4
 				pos0.set(1, 1, 0);
 				pos1.set(1, 0, 0);
 				pos2.set(0, 0, 0);
@@ -127,7 +123,6 @@ public class BlockClusterOutline extends Outline {
 				normal.set(0, 0, -1);
 			}
 			case SOUTH -> {
-				// 5 0 3 6
 				pos0.set(0, 1, 1);
 				pos1.set(0, 0, 1);
 				pos2.set(1, 0, 1);
@@ -135,7 +130,6 @@ public class BlockClusterOutline extends Outline {
 				normal.set(0, 0, 1);
 			}
 			case WEST -> {
-				// 4 1 0 5
 				pos0.set(0, 1, 0);
 				pos1.set(0, 0, 0);
 				pos2.set(0, 0, 1);
@@ -143,7 +137,6 @@ public class BlockClusterOutline extends Outline {
 				normal.set(-1, 0, 0);
 			}
 			case EAST -> {
-				// 6 3 2 7
 				pos0.set(1, 1, 1);
 				pos1.set(1, 0, 1);
 				pos2.set(1, 0, 0);
@@ -177,7 +170,6 @@ public class BlockClusterOutline extends Outline {
 	}
 
 	private static class Cluster {
-
 		private BlockPos anchor;
 		private final Map<MergeEntry, AxisDirection> visibleFaces;
 		private final Set<MergeEntry> visibleEdges;
@@ -197,7 +189,6 @@ public class BlockClusterOutline extends Outline {
 
 			pos = pos.subtract(anchor);
 
-			// 6 FACES
 			for (Axis axis : Iterate.axes) {
 				Direction direction = Direction.get(AxisDirection.POSITIVE, axis);
 				for (int offset : Iterate.zeroAndOne) {
@@ -207,7 +198,6 @@ public class BlockClusterOutline extends Outline {
 				}
 			}
 
-			// 12 EDGES
 			for (Axis axis : Iterate.axes) {
 				for (Axis axis2 : Iterate.axes) {
 					if (axis == axis2)
@@ -235,13 +225,10 @@ public class BlockClusterOutline extends Outline {
 					break;
 				}
 			}
-
 		}
-
 	}
 
 	private static class MergeEntry {
-
 		private final Axis axis;
 		private final BlockPos pos;
 
@@ -265,5 +252,4 @@ public class BlockClusterOutline extends Outline {
 			return this.pos.hashCode() * 31 + axis.ordinal();
 		}
 	}
-
 }

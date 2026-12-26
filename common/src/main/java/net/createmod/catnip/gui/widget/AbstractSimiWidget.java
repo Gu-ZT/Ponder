@@ -9,14 +9,14 @@ import net.createmod.catnip.gui.TickableGuiEventListener;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 public abstract class AbstractSimiWidget extends AbstractWidget implements TickableGuiEventListener {
-
 	public static final Color HEADER_RGB = new Color(0x5391e1, false);
 	public static final Color HINT_RGB = new Color(0x96b7e0, false);
 
@@ -48,8 +48,7 @@ public abstract class AbstractSimiWidget extends AbstractWidget implements Ticka
 	protected float z;
 	protected boolean wasHovered = false;
 	protected List<Component> toolTip = new LinkedList<>();
-	protected BiConsumer<Integer, Integer> onClick = (_$, _$$) -> {
-	};
+	protected BiConsumer<Integer, Integer> onClick = ($1, $2) -> {};
 
 	public int lockedTooltipX = -1;
 	public int lockedTooltipY = -1;
@@ -66,22 +65,23 @@ public abstract class AbstractSimiWidget extends AbstractWidget implements Ticka
 		super(x, y, width, height, message);
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends AbstractSimiWidget> T withCallback(BiConsumer<Integer, Integer> cb) {
 		this.onClick = cb;
-		//noinspection unchecked
 		return (T) this;
 	}
 
 	public <T extends AbstractSimiWidget> T withCallback(Runnable cb) {
-		return withCallback((_$, _$$) -> cb.run());
+		return withCallback(($1, $2) -> cb.run());
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends AbstractSimiWidget> T atZLevel(float z) {
 		this.z = z;
-		//noinspection unchecked
 		return (T) this;
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends AbstractSimiWidget> T setActive(boolean active) {
 		this.active = active;
 		return (T) this;
@@ -92,48 +92,41 @@ public abstract class AbstractSimiWidget extends AbstractWidget implements Ticka
 	}
 
 	@Override
-	public void tick() {
-	}
+	public void tick() {}
 
 	@Override
-	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		if (visible) {
-			isHovered = isMouseOver(mouseX, mouseY);
-			renderWidget(graphics, mouseX, mouseY, partialTicks);
-			renderTooltip(graphics, mouseX, mouseY, partialTicks);
-			wasHovered = isHoveredOrFocused();
-		}
+	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+		int mouseX = graphics.mouseX();
+		int mouseY = graphics.mouseY();
+		float partialTicks = graphics.partialTicks();
+		this.isHovered &= this.isActive();
+		this.beforeRender(graphics, mouseX, mouseY, partialTicks);
+		this.doRender(graphics, mouseX, mouseY, partialTicks);
+		this.afterRender(graphics, mouseX, mouseY, partialTicks);
+		this.renderTooltip(graphics, mouseX, mouseY, partialTicks);
+		this.wasHovered = this.isHighlighted();
 	}
 
-	@Override
-	protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		beforeRender(graphics, mouseX, mouseY, partialTicks);
-		doRender(graphics, mouseX, mouseY, partialTicks);
-		afterRender(graphics, mouseX, mouseY, partialTicks);
-	}
-
-	protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		if (this.isHovered()) {
 			List<Component> tooltip = this.getToolTip();
 			if (tooltip.isEmpty())
 				return;
 			int ttx = this.lockedTooltipX == -1 ? mouseX : this.lockedTooltipX + this.getX();
 			int tty = this.lockedTooltipY == -1 ? mouseY : this.lockedTooltipY + this.getY();
-
 			Font font = Minecraft.getInstance().font;
-			graphics.renderComponentTooltip(font, tooltip, ttx, tty);
+			graphics.setComponentTooltipForNextFrame(font, tooltip, ttx, tty);
 		}
 	}
 
-	protected void beforeRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		graphics.pose().pushPose();
+	protected void beforeRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+		graphics.pose().pushMatrix();
 	}
 
-	protected void doRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-	}
+	protected void doRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {}
 
-	protected void afterRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		graphics.pose().popPose();
+	protected void afterRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
+		graphics.pose().popMatrix();
 	}
 
 	public void runCallback(double mouseX, double mouseY) {
@@ -141,18 +134,13 @@ public abstract class AbstractSimiWidget extends AbstractWidget implements Ticka
 	}
 
 	@Override
-	protected boolean clicked(double mouseX, double mouseY) {
-		return this.isMouseOver(mouseX, mouseY);
+	public void onClick(MouseButtonEvent event, boolean doubleClick) {
+		runCallback(event.x(), event.y());
 	}
 
 	@Override
-	public void onClick(double mouseX, double mouseY) {
-		runCallback(mouseX, mouseY);
-	}
-
-	@Override
-	public void updateWidgetNarration(NarrationElementOutput pNarrationElementOutput) {
-		defaultButtonNarrationText(pNarrationElementOutput);
+	protected void updateWidgetNarration(NarrationElementOutput output) {
+		defaultButtonNarrationText(output);
 	}
 
 	public void setHeight(int value) {

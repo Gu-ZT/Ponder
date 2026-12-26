@@ -14,11 +14,11 @@ import net.createmod.ponder.api.scene.Selection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,7 +26,7 @@ public class DebugScenes {
 
 	private static int index;
 
-	public static void registerAll(PonderSceneRegistrationHelper<ResourceLocation> helper) {
+	public static void registerAll(PonderSceneRegistrationHelper<Identifier> helper) {
 		index = 1;
 		add(helper, DebugScenes::coordinateScene);
 		add(helper, DebugScenes::blocksScene);
@@ -39,9 +39,9 @@ public class DebugScenes {
 		//add(DebugScenes::itemScene);
 	}
 
-	private static void add(PonderSceneRegistrationHelper<ResourceLocation> helper, PonderStoryBoard sb) {
+	private static void add(PonderSceneRegistrationHelper<Identifier> helper, PonderStoryBoard sb) {
 		String schematicPath = "debug/scene_" + index;
-		helper.addStoryBoard(ResourceLocation.withDefaultNamespace("spyglass"), schematicPath, sb).highlightAllTags();
+		helper.addStoryBoard(Identifier.withDefaultNamespace("spyglass"), schematicPath, sb).highlightAllTags();
 		index++;
 	}
 
@@ -87,10 +87,10 @@ public class DebugScenes {
 			.text("Blocks can be modified");
 		scene.idle(20);
 		scene.world().replaceBlocks(util.select().fromTo(1, 1, 3, 2, 2, 4),
-			Blocks.WHITE_CONCRETE.defaultBlockState(), true);
+			Blocks.CONCRETE.white().defaultBlockState(), true);
 		scene.idle(10);
 		scene.addKeyframe();
-		scene.world().replaceBlocks(util.select().position(3, 1, 1), Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.POWER, 15), true);
+		scene.world().replaceBlocks(util.select().position(3, 1, 1), Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedstoneWireBlock.POWER, 15), true);
 		scene.rotateCameraY(180);
 
 		for (int i = 0; i < 20; i++) {
@@ -180,7 +180,7 @@ public class DebugScenes {
 
 		Vec3 emitterPos = util.vector().of(2.5, 2.25, 2.5);
 		ParticleEmitter emitter = scene.effects().simpleParticleEmitter(ParticleTypes.LAVA, util.vector().of(0, .1, 0));
-		ParticleEmitter rotation = scene.effects().simpleParticleEmitter(ParticleTypes.BUBBLE_COLUMN_UP, util.vector().of(0, .1, 0));
+		ParticleEmitter rotation = scene.effects().simpleParticleEmitter(ParticleTypes.BUBBLE, util.vector().of(0, .1, 0));
 
 		scene.overlay().showText(20)
 			.text("Incoming...")
@@ -367,7 +367,7 @@ public class DebugScenes {
 
 		scene.world().hideSection(hiddenReplaceArea, Direction.UP);
 		scene.idle(20);
-		scene.world().setBlocks(hiddenReplaceArea, Blocks.BLACK_CONCRETE.defaultBlockState(), false);
+		scene.world().setBlocks(hiddenReplaceArea, Blocks.CONCRETE.black().defaultBlockState(), false);
 		scene.world().showSection(hiddenReplaceArea, Direction.DOWN);
 		scene.idle(20);
 		scene.overlay().showOutlineWithText(hiddenReplaceArea, 30)

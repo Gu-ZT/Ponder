@@ -10,26 +10,21 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import javax.annotation.Nullable;
-
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import org.joml.Matrix3x2f;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
 import com.google.common.graph.ElementOrder;
 import com.google.common.graph.GraphBuilder;
 import com.google.common.graph.MutableGraph;
-import com.mojang.blaze3d.platform.ClipboardManager;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.math.Axis;
+import com.mojang.math.Constants;
 
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.animation.LerpedFloat.Chaser;
 import net.createmod.catnip.data.Couple;
-import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.data.Pair;
 import net.createmod.catnip.gui.NavigatableSimiScreen;
 import net.createmod.catnip.gui.ScreenOpener;
@@ -40,8 +35,6 @@ import net.createmod.catnip.gui.widget.BoxWidget;
 import net.createmod.catnip.lang.ClientFontHelper;
 import net.createmod.catnip.math.Pointing;
 import net.createmod.catnip.registry.RegisteredObjectsHelper;
-import net.createmod.catnip.render.DefaultSuperRenderTypeBuffer;
-import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.catnip.theme.Color;
 import net.createmod.ponder.Ponder;
 import net.createmod.ponder.api.registration.StoryBoardEntry;
@@ -61,17 +54,18 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 
 public class PonderUI extends AbstractPonderScreen {
@@ -104,9 +98,6 @@ public class PonderUI extends AbstractPonderScreen {
 		new Color(0x70_692400, true)
 	).map(Color::setImmutable);
 
-	private static final Vector3f DIFFUSE_LIGHT_0 = new Vector3f(0.4F, -1.0F, 0.7F).normalize();
-	private static final Vector3f DIFFUSE_LIGHT_1 = new Vector3f(-0.4F, -0.5F, 0.7F).normalize();
-
 	private final List<PonderScene> scenes;
 	private final List<PonderTag> tags;
 	private List<PonderButton> tagButtons = new ArrayList<>();
@@ -122,7 +113,6 @@ public class PonderUI extends AbstractPonderScreen {
 	@Nullable
 	private BlockPos hoveredBlockPos;
 
-	private final ClipboardManager clipboardHelper;
 	@Nullable
 	private BlockPos copiedBlockPos;
 
@@ -142,8 +132,12 @@ public class PonderUI extends AbstractPonderScreen {
 	private int extendedTickLength = 0;
 	private int extendedTickTimer = 0;
 
-	public static PonderUI of(ResourceLocation id) {
+	public static PonderUI of(Identifier id) {
 		return new PonderUI(PonderIndex.getSceneAccess().compile(id));
+	}
+
+	public static PonderUI of(Item item) {
+		return new PonderUI(PonderIndex.getSceneAccess().compile(RegisteredObjectsHelper.getKeyOrThrow(item)));
 	}
 
 	public static PonderUI of(ItemStack item) {
@@ -159,7 +153,9 @@ public class PonderUI extends AbstractPonderScreen {
 	}
 
 	protected PonderUI(List<PonderScene> scenes) {
-		ResourceLocation location = scenes.get(0).getLocation();
+		Identifier location = scenes.isEmpty()
+			? Identifier.withDefaultNamespace("stick")
+			: scenes.get(0).getLocation();
 		stack = new ItemStack(RegisteredObjectsHelper.getItemOrBlock(location));
 
 		tags = new ArrayList<>(PonderIndex.getTagAccess().getTags(location));
@@ -174,12 +170,12 @@ public class PonderUI extends AbstractPonderScreen {
 			Ponder.LOGGER.warn("Unable to sort PonderScenes, using unordered List", e);
 			orderedScenes = scenes;
 		}
-		this.scenes = orderedScenes;
+		this.scenes = new ArrayList<>(orderedScenes);
 
 		if (this.scenes.isEmpty()) {
 			List<StoryBoardEntry> list = Collections.singletonList(
 				new PonderStoryBoardEntry(DebugScenes::empty, Ponder.MOD_ID, "debug/scene_1",
-					ResourceLocation.withDefaultNamespace("stick")));
+					Identifier.withDefaultNamespace("stick")));
 			this.scenes.addAll(PonderIndex.getSceneAccess().compile(list));
 		}
 		lazyIndex = LerpedFloat.linear()
@@ -187,7 +183,6 @@ public class PonderUI extends AbstractPonderScreen {
 		fadeIn = LerpedFloat.linear()
 			.startWithValue(0)
 			.chase(1, .1f, Chaser.EXP);
-		clipboardHelper = new ClipboardManager();
 		finishingFlash = LerpedFloat.linear()
 			.startWithValue(0)
 			.chase(0, .1f, Chaser.EXP);
@@ -210,7 +205,7 @@ public class PonderUI extends AbstractPonderScreen {
 		List<PonderScene> sceneList = new ArrayList<>(scenes);
 		Collections.reverse(sceneList);
 
-		Map<ResourceLocation, PonderScene> sceneLookup = scenes.stream()
+		Map<Identifier, PonderScene> sceneLookup = scenes.stream()
 			.collect(Collectors.toMap(PonderScene::getId, scene -> scene));
 
 		MutableGraph<PonderScene> graph = GraphBuilder.directed().nodeOrder(ElementOrder.insertion()).build();
@@ -239,49 +234,6 @@ public class PonderUI extends AbstractPonderScreen {
 		});
 
 		return topologicalSort(graph);
-
-		/*sceneList.sort((scene1, scene2) -> {
-			boolean hasOrderings1 = !scene1.getOrderingEntries().isEmpty();
-			boolean hasOrderings2 = !scene2.getOrderingEntries().isEmpty();
-
-			if (!hasOrderings1 && !hasOrderings2)
-				return 0;
-
-			Map<SceneOrderingType, Long> relevantOrderings1 = scene1.getOrderingEntries()
-					.stream()
-					.filter(entry -> entry.sceneId().equals(scene2.getId()))
-					.collect(Collectors.groupingBy(SceneOrderingEntry::type, Collectors.counting()));
-
-			Map<SceneOrderingType, Long> relevantOrderings2 = scene2.getOrderingEntries()
-					.stream()
-					.filter(entry -> entry.sceneId().equals(scene1.getId()))
-					.collect(Collectors.groupingBy(SceneOrderingEntry::type, Collectors.counting()));
-
-			// both scenes don't want to be ordered compared to each other
-			if (relevantOrderings1.isEmpty() && relevantOrderings2.isEmpty())
-				return 0;
-
-			// only scene2 wants to be ordered either before or after scene1
-			if (relevantOrderings1.isEmpty())
-				return relevantOrderings2.containsKey(SceneOrderingType.AFTER) ? -1 : 1;
-
-			// only scene1 wants to be ordered either before or after scene2
-			if (relevantOrderings2.isEmpty())
-				return relevantOrderings1.containsKey(SceneOrderingType.AFTER) ? 1 : -1;
-
-			// both scenes want scene1 to be ordered after scene2
-			if (relevantOrderings1.containsKey(SceneOrderingType.AFTER) && relevantOrderings2.containsKey(SceneOrderingType.BEFORE))
-				return 1;
-
-			// both scenes want scene1 to be ordered before scene2
-			if (relevantOrderings1.containsKey(SceneOrderingType.BEFORE) && relevantOrderings2.containsKey(SceneOrderingType.AFTER))
-				return -1;
-
-			// everything else is contradictory so we ignore it
-			return 0;
-		});
-
-		return sceneList;*/
 	}
 
 	private static List<PonderScene> topologicalSort(MutableGraph<PonderScene> graph) {
@@ -309,14 +261,14 @@ public class PonderUI extends AbstractPonderScreen {
 		List<PonderScene> result
 	) {
 		if (currentlyVisiting.contains(node)) {
-			return false; // Detected a cycle
+			return false;
 		}
 
 		if (!visited.contains(node)) {
 			currentlyVisiting.add(node);
 			for (PonderScene neighbor : graph.successors(node)) {
 				if (!dfs(neighbor, graph, visited, currentlyVisiting, result)) {
-					return false; // Detected a cycle
+					return false;
 				}
 			}
 			currentlyVisiting.remove(node);
@@ -352,13 +304,7 @@ public class PonderUI extends AbstractPonderScreen {
 				.startWithValue(0)
 				.chase(0, .05f, Chaser.exp(.1));
 			tagFades.add(chase);
-
 		});
-
-		/*
-		 * if (chapter != null) { widgets.add(chap = new PonderButton(width - 31 - 24,
-		 * 31, () -> { }).showing(chapter)); }
-		 */
 
 		Options bindings = minecraft.options;
 		int spacing = 8;
@@ -526,8 +472,8 @@ public class PonderUI extends AbstractPonderScreen {
 			return;
 
 		Window w = minecraft.getWindow();
-		double mouseX = minecraft.mouseHandler.xpos() * w.getGuiScaledWidth() / w.getScreenWidth();
-		double mouseY = minecraft.mouseHandler.ypos() * w.getGuiScaledHeight() / w.getScreenHeight();
+		double mouseX = minecraft.mouseHandler.getScaledXPos(w);
+		double mouseY = minecraft.mouseHandler.getScaledYPos(w);
 		SceneTransform t = activeScene.getTransform();
 		Vec3 vec1 = t.screenToScene(mouseX, mouseY, 1000, 0);
 		Vec3 vec2 = t.screenToScene(mouseX, mouseY, -100, 0);
@@ -547,24 +493,10 @@ public class PonderUI extends AbstractPonderScreen {
 		identifyMode = false;
 		PonderScene scene = scenes.get(index);
 
-		if (hasShiftDown()) {
+		if (minecraft.hasShiftDown()) {
 			PonderIndex.reload();
 			this.scenes.clear();
 			this.scenes.addAll(PonderIndex.getSceneAccess().compile(scene.getLocation()));
-
-
-			/*PonderScene finalScene = scene;
-			List<PonderStoryBoardEntry> list = PonderIndex.getSceneAccess().getRegisteredEntries().stream().filter(
-					entry -> entry.getKey() == finalScene.getLocation()).map(Map.Entry::getValue).toList();
-			PonderStoryBoardEntry sb = list.get(index);
-			StructureTemplate activeTemplate = PonderSceneRegistry.loadSchematic(sb.getSchematicLocation());
-			PonderLevel world = new PonderLevel(BlockPos.ZERO, Minecraft.getInstance().level);
-			activeTemplate.placeInWorld(world, BlockPos.ZERO, BlockPos.ZERO, new StructurePlaceSettings(),
-										RandomSource.create(), Block.UPDATE_CLIENTS);
-			world.createBackup();
-			scene = PonderSceneRegistry.compileScene(scene.localization, sb, world);
-			scene.begin();
-			this.scenes.set(index, scene);*/
 		}
 
 		scene.begin();
@@ -573,8 +505,8 @@ public class PonderUI extends AbstractPonderScreen {
 	protected boolean scroll(boolean forward) {
 		int prevIndex = index;
 		index = forward ? index + 1 : index - 1;
-		index = Mth.clamp(index, 0, scenes.size() - 1);
-		if (prevIndex != index) {// && Math.abs(index - lazyIndex.getValue()) < 1.5f) {
+		index = Math.clamp(index, 0, scenes.size() - 1);
+		if (prevIndex != index) {
 			scenes.get(prevIndex)
 				.fadeOut();
 			scenes.get(index)
@@ -588,145 +520,43 @@ public class PonderUI extends AbstractPonderScreen {
 	}
 
 	@Override
-	protected void renderWindow(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		super.renderWindow(graphics, mouseX, mouseY, partialTicks);
 		partialTicks = getPartialTicks();
-		RenderSystem.enableBlend();
 		renderVisibleScenes(graphics, mouseX, mouseY,
 			skipCooling > 0 ? 0 : identifyMode ? ponderPartialTicksPaused : partialTicks);
 		renderWidgets(graphics, mouseX, mouseY, identifyMode ? ponderPartialTicksPaused : partialTicks);
 	}
 
-	protected void renderVisibleScenes(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void renderVisibleScenes(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		renderScene(graphics, mouseX, mouseY, index, partialTicks);
 		float lazyIndexValue = lazyIndex.getValue(partialTicks);
 		if (Math.abs(lazyIndexValue - index) > 1 / 512f)
 			renderScene(graphics, mouseX, mouseY, lazyIndexValue < index ? index - 1 : index + 1, partialTicks);
 	}
 
-	protected void renderScene(GuiGraphics graphics, int mouseX, int mouseY, int i, float partialTicks) {
-		SuperRenderTypeBuffer buffer = DefaultSuperRenderTypeBuffer.getInstance();
+	protected void renderScene(GuiGraphicsExtractor graphics, int mouseX, int mouseY, int i, float partialTicks) {
 		PonderScene scene = scenes.get(i);
-		double value = lazyIndex.getValue(AnimationTickHolder.getPartialTicksUI()); // TODO - Checkover
+		double value = lazyIndex.getValue(AnimationTickHolder.getPartialTicksUI());
 		double diff = i - value;
 		double slide = Mth.lerp(diff * diff, 200, 600) * diff;
 
-		RenderSystem.enableBlend();
-		RenderSystem.enableDepthTest();
-		RenderSystem.backupProjectionMatrix();
-
-		PoseStack poseStack = graphics.pose();
-		RenderSystem.setupLevelDiffuseLighting(DIFFUSE_LIGHT_0, DIFFUSE_LIGHT_1);
-
-		// has to be outside of MS transforms, important for vertex sorting
-		Matrix4f matrix4f = new Matrix4f(RenderSystem.getProjectionMatrix());
-		matrix4f.translate(0, 0, 800);
-		RenderSystem.setProjectionMatrix(matrix4f, VertexSorting.DISTANCE_TO_ORIGIN);
-
-		poseStack.pushPose();
-		poseStack.translate(0, 0, -800);
-		scene.getTransform()
-			.updateScreenParams(width, height, slide);
-		scene.getTransform()
-			.apply(poseStack, partialTicks);
-		scene.getTransform()
-			.updateSceneRVE(partialTicks);
-		scene.renderScene(buffer, graphics, partialTicks);
-		buffer.draw();
-
-		BoundingBox bounds = scene.getBounds();
-		poseStack.pushPose();
-
-		// kool shadow fx
-		if (!scene.shouldHidePlatformShadow()) {
-			RenderSystem.enableCull();
-			RenderSystem.enableDepthTest();
-			poseStack.pushPose();
-			poseStack.translate(scene.getBasePlateOffsetX(), 0, scene.getBasePlateOffsetZ());
-			UIRenderHelper.flipForGuiRender(poseStack);
-
-			float flash = finishingFlash.getValue(partialTicks) * .9f;
-			float alpha = flash;
-			flash *= flash;
-			flash = ((flash * 2) - 1);
-			flash *= flash;
-			flash = 1 - flash;
-
-			for (int f = 0; f < 4; f++) {
-				poseStack.translate(scene.getBasePlateSize(), 0, 0);
-				poseStack.pushPose();
-				poseStack.translate(0, 0, -1 / 1024f);
-				if (flash > 0) {
-					poseStack.pushPose();
-					poseStack.scale(1, .5f + flash * .75f, 1);
-					graphics.fillGradient(0, -1, -scene.getBasePlateSize(), 0, 0, new Color(0x00_c6ffc9).getRGB(), new Color(0xaa_c6ffc9).scaleAlpha(alpha).getRGB());
-					poseStack.popPose();
-				}
-				poseStack.translate(0, 0, 2 / 1024f);
-				graphics.fillGradient(0, 0, -scene.getBasePlateSize(), 4, 0, new Color(0x66_000000).getRGB(), new Color(0x00_000000).getRGB());
-				poseStack.popPose();
-				poseStack.mulPose(Axis.YP.rotationDegrees(-90));
-			}
-			poseStack.popPose();
-			RenderSystem.disableCull();
-			RenderSystem.disableDepthTest();
-		}
-
-		// coords for debug
-		if (PonderIndex.editingModeActive() && !userViewMode) {
-
-			poseStack.scale(-1, -1, 1);
-			poseStack.scale(1 / 16f, 1 / 16f, 1 / 16f);
-			poseStack.translate(1, -8, -1 / 64f);
-
-			// X AXIS
-			poseStack.pushPose();
-			poseStack.translate(4, -3, 0);
-			poseStack.translate(0, 0, -2 / 1024f);
-			for (int x = 0; x <= bounds.getXSpan(); x++) {
-				poseStack.translate(-16, 0, 0);
-				graphics.drawString(font, x == bounds.getXSpan() ? "x" : "" + x, 0, 0, 0xFFFFFFFF, false);
-			}
-			poseStack.popPose();
-
-			// Z AXIS
-			poseStack.pushPose();
-			poseStack.scale(-1, 1, 1);
-			poseStack.translate(0, -3, -4);
-			poseStack.mulPose(Axis.YP.rotationDegrees(-90));
-			poseStack.translate(-8, -2, 2 / 64f);
-			for (int z = 0; z <= bounds.getZSpan(); z++) {
-				poseStack.translate(16, 0, 0);
-				graphics.drawString(font, z == bounds.getZSpan() ? "z" : "" + z, 0, 0, 0xFFFFFFFF, false);
-			}
-			poseStack.popPose();
-
-			// DIRECTIONS
-			poseStack.pushPose();
-			poseStack.translate(bounds.getXSpan() * -8, 0, bounds.getZSpan() * 8);
-			poseStack.mulPose(Axis.YP.rotationDegrees(-90));
-			for (Direction d : Iterate.horizontalDirections) {
-				poseStack.mulPose(Axis.YP.rotationDegrees(90));
-				poseStack.pushPose();
-				poseStack.translate(0, 0, bounds.getZSpan() * 16);
-				poseStack.mulPose(Axis.XP.rotationDegrees(-90));
-				graphics.drawString(font, d.name().substring(0, 1), 0, 0, 0x66FFFFFF, false);
-				graphics.drawString(font, "|", 2, 10, 0x44FFFFFF, false);
-				graphics.drawString(font, ".", 2, 14, 0x22FFFFFF, false);
-				poseStack.popPose();
-			}
-			poseStack.popPose();
-			buffer.draw();
-		}
-
-		poseStack.popPose();
-		poseStack.popPose();
-		RenderSystem.restoreProjectionMatrix();
+		Window window = minecraft.getWindow();
+		graphics.submitPictureInPictureRenderState(new PonderSceneRenderState(
+			new Matrix3x2f(graphics.pose()),
+			scene,
+			width,
+			height,
+			slide,
+			finishingFlash,
+			partialTicks,
+			window.getWidth(),
+			window.getHeight(),
+			window.getGuiScale()
+		));
 	}
 
-	protected void renderWidgets(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-		RenderSystem.disableDepthTest();
-
+	protected void renderWidgets(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		float fade = fadeIn.getValue(partialTicks);
 		float lazyIndexValue = lazyIndex.getValue(partialTicks);
 		float indexDiff = lazyIndexValue - index;
@@ -740,14 +570,11 @@ public class PonderUI extends AbstractPonderScreen {
 		int tooltipColor = UIRenderHelper.COLOR_TEXT_DARKER.getFirst().getRGB();
 		renderSceneInformation(graphics, fade, indexDiff, activeScene, tooltipColor);
 
-		PoseStack ms = graphics.pose();
+		Matrix3x2fStack ms = graphics.pose();
 
 		if (identifyMode) {
 			if (noWidgetsHovered && mouseY < height - 80) {
-				ms.pushPose();
-				ms.translate(mouseX, mouseY, 100);
 				if (hoveredTooltipItem.isEmpty()) {
-
 					MutableComponent text = Ponder.lang()
 						.translate(AbstractPonderScreen.IDENTIFY_MODE,
 							((MutableComponent) minecraft.options.keyDrop.getTranslatedKeyMessage())
@@ -755,26 +582,25 @@ public class PonderUI extends AbstractPonderScreen {
 						.style(ChatFormatting.GRAY)
 						.component();
 
-					graphics.renderComponentTooltip(
+					graphics.setComponentTooltipForNextFrame(
 						font,
 						font.getSplitter()
 							.splitLines(text, width / 3, Style.EMPTY)
 							.stream()
-							.map(t -> (Component) Component.literal(t.getString()))
+							.map(t -> (Component) Component.literal(t.getString(Integer.MAX_VALUE)))
 							.toList(),
-						0,
-						0
+						mouseX,
+						mouseY
 					);
-				} else
-					graphics.renderTooltip(font, hoveredTooltipItem, 0, 0);
+				} else {
+					graphics.setTooltipForNextFrame(font, hoveredTooltipItem, mouseX, mouseY);
+				}
 				if (hoveredBlockPos != null && PonderIndex.editingModeActive() && !userViewMode) {
-					ms.translate(0, -15, 0);
 					boolean copied = hoveredBlockPos.equals(copiedBlockPos);
 					MutableComponent coords = Component.literal(hoveredBlockPos.getX() + ", " + hoveredBlockPos.getY() + ", " + hoveredBlockPos.getZ())
 						.withStyle(copied ? ChatFormatting.GREEN : ChatFormatting.GOLD);
-					graphics.renderTooltip(font, coords, 0, 0);
+					graphics.setTooltipForNextFrame(font, coords, mouseX, mouseY - 15);
 				}
-				ms.popPose();
 			}
 			scan.flash();
 		} else {
@@ -831,12 +657,9 @@ public class PonderUI extends AbstractPonderScreen {
 		// Tags
 		List<PonderTag> sceneTags = activeScene.getTags();
 		boolean highlightAll = sceneTags.stream().anyMatch(tag -> tag.getId() == PonderTag.Highlight.ALL);
-		double s = Minecraft.getInstance()
-			.getWindow()
-			.getGuiScale();
 		IntStream.range(0, tagButtons.size())
 			.forEach(i -> {
-				ms.pushPose();
+				ms.pushMatrix();
 				PonderTag tag = this.tags.get(i);
 				LerpedFloat chase = tagFades.get(i);
 				PonderButton button = tagButtons.get(i);
@@ -854,50 +677,43 @@ public class PonderUI extends AbstractPonderScreen {
 
 				int x = button.getX() + button.getWidth() + 4;
 				int y = button.getY() - 2;
-				ms.translate(x, y + 5 * (1 - fade), 800);
+				ms.translate(x, y + 5 * (1 - fade));
 
 				float fadedWidth = 200 * chase.getValue(partialTicks);
 				UIRenderHelper.streak(graphics, 0, 0, 12, 26, (int) fadedWidth);
 
-				RenderSystem.enableScissor((int) (x * s), 0, (int) (fadedWidth * s), (int) (height * s));
+				graphics.enableScissor(x, 0, x + (int) fadedWidth, height);
 
-				String tagName = tag
-					.getTitle();
-				graphics.drawString(font, tagName, 3, 8, UIRenderHelper.COLOR_TEXT_ACCENT.getFirst().getRGB(), false);
+				String tagName = tag.getTitle();
+				graphics.text(font, tagName, 3, 8, UIRenderHelper.COLOR_TEXT_ACCENT.getFirst().getRGB(), false);
 
-				RenderSystem.disableScissor();
+				graphics.disableScissor();
 
-				ms.popPose();
+				ms.popMatrix();
 			});
 
 		renderHoverTooltips(graphics, tooltipColor);
-
-		RenderSystem.enableDepthTest();
 	}
 
-	private void renderHoverTooltips(GuiGraphics graphics, int tooltipColor) {
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(0, 0, 500);
+	private void renderHoverTooltips(GuiGraphicsExtractor graphics, int tooltipColor) {
 		int tooltipY = height - 16;
-		if (scan.isHoveredOrFocused())
-			graphics.drawCenteredString(font, Ponder.lang().translate(AbstractPonderScreen.IDENTIFY).component(), scan.getX() + 10, tooltipY, tooltipColor);
-		if (index != 0 && left.isHoveredOrFocused())
-			graphics.drawCenteredString(font, Ponder.lang().translate(AbstractPonderScreen.PREVIOUS).component(), left.getX() + 10, tooltipY, tooltipColor);
-		if (close.isHoveredOrFocused())
-			graphics.drawCenteredString(font, Ponder.lang().translate(AbstractPonderScreen.CLOSE).component(), close.getX() + 10, tooltipY, tooltipColor);
-		if (index != scenes.size() - 1 && right.isHoveredOrFocused())
-			graphics.drawCenteredString(font, Ponder.lang().translate(AbstractPonderScreen.NEXT).component(), right.getX() + 10, tooltipY, tooltipColor);
-		if (replay.isHoveredOrFocused())
-			graphics.drawCenteredString(font, Ponder.lang().translate(AbstractPonderScreen.REPLAY).component(), replay.getX() + 10, tooltipY, tooltipColor);
-		if (slowMode.isHoveredOrFocused())
-			graphics.drawCenteredString(font, Ponder.lang().translate(AbstractPonderScreen.SLOW_TEXT).component(), slowMode.getX() + 5, tooltipY, tooltipColor);
-		if (PonderIndex.editingModeActive() && userMode.isHoveredOrFocused())
-			graphics.drawCenteredString(font, "Editor View", userMode.getX() + 10, tooltipY, tooltipColor);
-		poseStack.popPose();
+		if (scan.isHighlighted())
+			graphics.centeredText(font, Ponder.lang().translate(AbstractPonderScreen.IDENTIFY).component(), scan.getX() + 10, tooltipY, tooltipColor);
+		if (index != 0 && left.isHighlighted())
+			graphics.centeredText(font, Ponder.lang().translate(AbstractPonderScreen.PREVIOUS).component(), left.getX() + 10, tooltipY, tooltipColor);
+		if (close.isHighlighted())
+			graphics.centeredText(font, Ponder.lang().translate(AbstractPonderScreen.CLOSE).component(), close.getX() + 10, tooltipY, tooltipColor);
+		if (index != scenes.size() - 1 && right.isHighlighted())
+			graphics.centeredText(font, Ponder.lang().translate(AbstractPonderScreen.NEXT).component(), right.getX() + 10, tooltipY, tooltipColor);
+		if (replay.isHighlighted())
+			graphics.centeredText(font, Ponder.lang().translate(AbstractPonderScreen.REPLAY).component(), replay.getX() + 10, tooltipY, tooltipColor);
+		if (slowMode.isHighlighted())
+			graphics.centeredText(font, Ponder.lang().translate(AbstractPonderScreen.SLOW_TEXT).component(), slowMode.getX() + 5, tooltipY, tooltipColor);
+		if (PonderIndex.editingModeActive() && userMode != null && userMode.isHighlighted())
+			graphics.centeredText(font, "Editor View", userMode.getX() + 10, tooltipY, tooltipColor);
 	}
 
-	private void renderNextUp(GuiGraphics graphics, float partialTicks, @Nullable PonderScene nextScene) {
+	private void renderNextUp(GuiGraphicsExtractor graphics, float partialTicks, @Nullable PonderScene nextScene) {
 		if (!getActiveScene().isFinished())
 			return;
 
@@ -907,40 +723,37 @@ public class PonderUI extends AbstractPonderScreen {
 		if (!(nextUp.getValue() > 1 / 16f))
 			return;
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(right.getX() + 10, right.getY() - 6 + nextUp.getValue(partialTicks) * 5, 400);
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
+		poseStack.translate(right.getX() + 10, right.getY() - 6 + nextUp.getValue(partialTicks) * 5);
 		MutableComponent nextUpComponent = Ponder.lang().translate(AbstractPonderScreen.NEXT_UP).component();
 		int boxWidth = (Math.max(font.width(nextScene.getTitle()), font.width(nextUpComponent)) + 5);
-		renderSpeechBox(graphics, 0, 0, boxWidth, 20, right.isHoveredOrFocused(), Pointing.DOWN, false);
-		poseStack.translate(0, -29, 100);
-		graphics.drawCenteredString(font, nextUpComponent, 0, 0, UIRenderHelper.COLOR_TEXT_DARKER.getFirst().getRGB());
-		graphics.drawCenteredString(font, nextScene.getTitle(), 0, 10, UIRenderHelper.COLOR_TEXT.getFirst().getRGB());
-		poseStack.popPose();
+		renderSpeechBox(graphics, 0, 0, boxWidth, 20, right.isHighlighted(), Pointing.DOWN, false);
+		poseStack.translate(0, -29);
+		graphics.centeredText(font, nextUpComponent, 0, 0, UIRenderHelper.COLOR_TEXT_DARKER.getFirst().getRGB());
+		graphics.centeredText(font, nextScene.getTitle(), 0, 10, UIRenderHelper.COLOR_TEXT.getFirst().getRGB());
+		poseStack.popMatrix();
 	}
 
-	private void renderSceneOverlay(GuiGraphics graphics, float partialTicks, float lazyIndexValue, float indexDiff) {
-		// Scene overlay
+	private void renderSceneOverlay(GuiGraphicsExtractor graphics, float partialTicks, float lazyIndexValue, float indexDiff) {
 		float scenePT = skipCooling > 0 ? 0 : partialTicks;
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(0, 0, 100);
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
 		renderOverlay(graphics, index, scenePT);
 		if (indexDiff > 1 / 512f)
 			renderOverlay(graphics, lazyIndexValue < index ? index - 1 : index + 1, scenePT);
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
-	private void renderSceneInformation(GuiGraphics graphics, float fade, float indexDiff, PonderScene activeScene, int tooltipColor) {
+	private void renderSceneInformation(GuiGraphicsExtractor graphics, float fade, float indexDiff, PonderScene activeScene, int tooltipColor) {
 		float absoluteIndexDiff = Math.abs(indexDiff);
-		// info includes icon, scene title and the "Pondering about... " text
 
 		int otherIndex = index;
 		if (scenes.size() != 1 && absoluteIndexDiff >= 0.01) {
 			float indexOffset = Math.signum(indexDiff);
 			otherIndex = index + (int) indexOffset;
 			if (otherIndex < 0 || otherIndex >= scenes.size()) {
-				return; // should never be reached
+				return;
 			}
 		}
 
@@ -957,18 +770,15 @@ public class PonderUI extends AbstractPonderScreen {
 		if (otherTitleWidth > maxTitleWidth)
 			otherTitleWidth = maxTitleWidth;
 
-		int wrappedTitleHeight = font.wordWrapHeight(title, maxTitleWidth);
-		int otherWrappedTitleHeight = font.wordWrapHeight(otherTitle, maxTitleWidth);
+		int wrappedTitleHeight = font.wordWrapHeight(FormattedText.of(title), maxTitleWidth);
+		int otherWrappedTitleHeight = font.wordWrapHeight(FormattedText.of(otherTitle), maxTitleWidth);
 
-		// height is ideal for single line titles
 		int streakHeight = 35 - 9 + (int) Mth.lerp(absoluteIndexDiff, wrappedTitleHeight, otherWrappedTitleHeight);
 		int streakWidth = 70 + (int) Mth.lerp(absoluteIndexDiff, titleWidth, otherTitleWidth);
 
-		PoseStack poseStack = graphics.pose();
-		poseStack.pushPose();
-		poseStack.translate(0, 0, 400);
-		// translate to top left of the background streak
-		poseStack.translate(55, 19, 0);
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
+		poseStack.translate(55, 19);
 
 		// background streak
 		UIRenderHelper.streak(graphics, 0, 0, streakHeight / 2, streakHeight, (int) (streakWidth * fade));
@@ -987,62 +797,54 @@ public class PonderUI extends AbstractPonderScreen {
 			.render(graphics);
 
 		// pondering about text
-		poseStack.translate(4, 6, 0);
-		graphics.drawString(font, Ponder.lang().translate(AbstractPonderScreen.PONDERING).component(), 0, 0, tooltipColor, false);
+		poseStack.translate(4, 6);
+		graphics.text(font, Ponder.lang().translate(AbstractPonderScreen.PONDERING).component(), 0, 0, tooltipColor, false);
 
 		// scene title
-		poseStack.translate(0, 14, 0);
+		poseStack.translate(0, 14);
 
-		// short version for single scene views
 		if (scenes.size() == 1 || absoluteIndexDiff < 0.01) {
-			ClientFontHelper.drawSplitString(graphics, poseStack, font, title, 0, 0, maxTitleWidth, UIRenderHelper.COLOR_TEXT
+			ClientFontHelper.drawSplitString(graphics, font, title, 0, 0, maxTitleWidth, UIRenderHelper.COLOR_TEXT
 				.getFirst()
 				.scaleAlphaForText(fade)
 				.getRGB());
 
-			poseStack.popPose();
+			poseStack.popMatrix();
 			return;
 		}
 
-
-		poseStack.translate(0, 6, 0);
-		poseStack.pushPose();
-		poseStack.mulPose(Axis.XN.rotationDegrees(indexDiff * -90 + Math.signum(indexDiff) * 90));
-		poseStack.translate(0, -6, 5);
-		ClientFontHelper.drawSplitString(graphics, poseStack, font, otherTitle, 0, 0, maxTitleWidth, UIRenderHelper.COLOR_TEXT
+		poseStack.pushMatrix();
+		poseStack.translate(0, -6 * (1 - absoluteIndexDiff));
+		ClientFontHelper.drawSplitString(graphics, font, otherTitle, 0, 0, maxTitleWidth, UIRenderHelper.COLOR_TEXT
 			.getFirst()
 			.scaleAlphaForText(absoluteIndexDiff)
 			.getRGB()
 		);
-		poseStack.popPose();
+		poseStack.popMatrix();
 
-
-		poseStack.mulPose(Axis.XN.rotationDegrees(indexDiff * -90));
-		poseStack.translate(0, -6, 5);
-		ClientFontHelper.drawSplitString(graphics, poseStack, font, title, 0, 0, maxTitleWidth, UIRenderHelper.COLOR_TEXT
+		poseStack.translate(0, 6 * absoluteIndexDiff);
+		ClientFontHelper.drawSplitString(graphics, font, title, 0, 0, maxTitleWidth, UIRenderHelper.COLOR_TEXT
 			.getFirst()
 			.scaleAlphaForText(1 - absoluteIndexDiff)
 			.getRGB()
 		);
-		poseStack.popPose();
+		poseStack.popMatrix();
 	}
 
-	private void renderOverlay(GuiGraphics graphics, int i, float partialTicks) {
+	private void renderOverlay(GuiGraphicsExtractor graphics, int i, float partialTicks) {
 		if (identifyMode)
 			return;
-		graphics.pose().pushPose();
+		graphics.pose().pushMatrix();
 		PonderScene story = scenes.get(i);
 		story.renderOverlay(this, graphics, skipCooling > 0 ? 0 : identifyMode ? ponderPartialTicksPaused : partialTicks);
-		graphics.pose().popPose();
+		graphics.pose().popMatrix();
 	}
 
 	@Override
-	public boolean mouseClicked(double x, double y, int button) {
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		if (identifyMode && hoveredBlockPos != null && PonderIndex.editingModeActive()) {
-			long handle = minecraft.getWindow()
-				.getWindow();
-			if (copiedBlockPos != null && button == 1) {
-				clipboardHelper.setClipboard(handle,
+			if (copiedBlockPos != null && event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+				minecraft.keyboardHandler.setClipboard(
 					"util.select().fromTo(" + copiedBlockPos.getX() + ", " + copiedBlockPos.getY() + ", "
 						+ copiedBlockPos.getZ() + ", " + hoveredBlockPos.getX() + ", " + hoveredBlockPos.getY() + ", "
 						+ hoveredBlockPos.getZ() + ")");
@@ -1050,17 +852,17 @@ public class PonderUI extends AbstractPonderScreen {
 				return true;
 			}
 
-			if (hasShiftDown())
-				clipboardHelper.setClipboard(handle, "util.select().position(" + hoveredBlockPos.getX() + ", "
+			if (minecraft.hasShiftDown())
+				minecraft.keyboardHandler.setClipboard("util.select().position(" + hoveredBlockPos.getX() + ", "
 					+ hoveredBlockPos.getY() + ", " + hoveredBlockPos.getZ() + ")");
 			else
-				clipboardHelper.setClipboard(handle, "util.grid().at(" + hoveredBlockPos.getX() + ", "
+				minecraft.keyboardHandler.setClipboard("util.grid().at(" + hoveredBlockPos.getX() + ", "
 					+ hoveredBlockPos.getY() + ", " + hoveredBlockPos.getZ() + ")");
 			copiedBlockPos = hoveredBlockPos;
 			return true;
 		}
 
-		return super.mouseClicked(x, y, button);
+		return super.mouseClicked(event, doubleClick);
 	}
 
 	@Override
@@ -1068,9 +870,7 @@ public class PonderUI extends AbstractPonderScreen {
 		if (chapter != null)
 			return chapter.getTitle();
 
-		return stack.getItem()
-			.getDescription()
-			.getString();
+		return stack.getHoverName().getString();
 	}
 
 	public Font getFontRenderer() {
@@ -1083,11 +883,11 @@ public class PonderUI extends AbstractPonderScreen {
 		return hovered;
 	}
 
-	public static void renderSpeechBox(GuiGraphics graphics, int x, int y, int w, int h, boolean highlighted, Pointing pointing,
+	public static void renderSpeechBox(GuiGraphicsExtractor graphics, int x, int y, int w, int h, boolean highlighted, Pointing pointing,
 									   boolean returnWithLocalTransform) {
-		PoseStack poseStack = graphics.pose();
+		Matrix3x2fStack poseStack = graphics.pose();
 		if (!returnWithLocalTransform) {
-			poseStack.pushPose();
+			poseStack.pushMatrix();
 		}
 
 		int boxX = x;
@@ -1143,21 +943,20 @@ public class PonderUI extends AbstractPonderScreen {
 			.withBounds(w, h)
 			.render(graphics);
 
-		poseStack.pushPose();
-		poseStack.translate(divotX + divotRadius, divotY + divotRadius, 110);
-		poseStack.mulPose(Axis.ZP.rotationDegrees(divotRotation));
-		poseStack.translate(-divotRadius, -divotRadius, 0);
+		poseStack.pushMatrix();
+		poseStack.translate(divotX + divotRadius, divotY + divotRadius);
+		poseStack.rotate(divotRotation * Constants.DEG_TO_RAD);
+		poseStack.translate(-divotRadius, -divotRadius);
 		PonderGuiTextures.SPEECH_TOOLTIP_BACKGROUND.render(graphics, 0, 0);
 		PonderGuiTextures.SPEECH_TOOLTIP_COLOR.render(graphics, 0, 0, c);
-		poseStack.popPose();
+		poseStack.popMatrix();
 
 		if (returnWithLocalTransform) {
-			poseStack.translate(boxX, boxY, 0);
+			poseStack.translate(boxX, boxY);
 			return;
 		}
 
-		poseStack.popPose();
-
+		poseStack.popMatrix();
 	}
 
 	public ItemStack getHoveredTooltipItem() {
@@ -1185,7 +984,7 @@ public class PonderUI extends AbstractPonderScreen {
 	public static float getPartialTicks() {
 		float renderPartialTicks = AnimationTickHolder.getPartialTicksUI();
 
-		if (Minecraft.getInstance().screen instanceof PonderUI ui) {
+		if (Minecraft.getInstance().gui.screen() instanceof PonderUI ui) {
 			if (ui.identifyMode)
 				return ponderPartialTicksPaused;
 

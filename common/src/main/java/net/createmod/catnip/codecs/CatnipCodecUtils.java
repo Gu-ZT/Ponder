@@ -2,7 +2,7 @@ package net.createmod.catnip.codecs;
 
 import java.util.Optional;
 
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
@@ -14,7 +14,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.RegistryOps;
 
 public interface CatnipCodecUtils {
-	// Decode and return Optional<T>
 	static <T> Optional<T> decode(Codec<T> codec, Tag tag) {
 		return decode(codec, NbtOps.INSTANCE, tag);
 	}
@@ -27,7 +26,6 @@ public interface CatnipCodecUtils {
 		return codec.decode(ops, s).result().map(Pair::getFirst);
 	}
 
-	// Decode and return @Nullable T
 	static <T> @Nullable T decodeOrNull(Codec<T> codec, Tag tag) {
 		return decodeOrNull(codec, NbtOps.INSTANCE, tag);
 	}
@@ -40,7 +38,6 @@ public interface CatnipCodecUtils {
 		return codec.decode(ops, s).mapOrElse(Pair::getFirst, e -> null);
 	}
 
-	// Encode and return Optional<Tag>
 	static <T> Optional<Tag> encode(Codec<T> codec, T t) {
 		return encode(codec, NbtOps.INSTANCE, t);
 	}

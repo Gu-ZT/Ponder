@@ -2,22 +2,25 @@ package net.createmod.ponder.foundation.element;
 
 import java.util.function.Supplier;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
 import net.createmod.catnip.math.AngleHelper;
+import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.ponder.api.element.ParrotElement;
 import net.createmod.ponder.api.element.ParrotPose;
 import net.createmod.ponder.api.level.PonderLevel;
 import net.createmod.ponder.foundation.PonderScene;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.animal.Parrot;
+import net.minecraft.world.entity.animal.parrot.Parrot;
 import net.minecraft.world.phys.Vec3;
 
 public class ParrotElementImpl extends AnimatedSceneElementBase implements ParrotElement {
@@ -42,15 +45,17 @@ public class ParrotElementImpl extends AnimatedSceneElementBase implements Parro
 	public void reset(PonderScene scene) {
 		super.reset(scene);
 		setPose(initialPose.get());
-		entity.setPosRaw(0, 0, 0);
-		entity.xo = 0;
-		entity.yo = 0;
-		entity.zo = 0;
-		entity.xOld = 0;
-		entity.yOld = 0;
-		entity.zOld = 0;
-		entity.setXRot(entity.xRotO = 0);
-		entity.setYRot(entity.yRotO = 180);
+		if (entity != null) {
+			entity.setPosRaw(0, 0, 0);
+			entity.xo = 0;
+			entity.yo = 0;
+			entity.zo = 0;
+			entity.xOld = 0;
+			entity.yOld = 0;
+			entity.zOld = 0;
+			entity.setXRot(entity.xRotO = 0);
+			entity.setYRot(entity.yRotO = 180);
+		}
 	}
 
 	@Override
@@ -58,6 +63,8 @@ public class ParrotElementImpl extends AnimatedSceneElementBase implements Parro
 		super.tick(scene);
 		if (entity == null) {
 			entity = pose.create(scene.getWorld());
+			if (entity.getId() == 0)
+				entity.setId(PonderLevel.nextEntityId());
 			entity.setYRot(entity.yRotO = 180);
 		}
 
@@ -115,13 +122,15 @@ public class ParrotElementImpl extends AnimatedSceneElementBase implements Parro
 	}
 
 	@Override
-	protected void renderLast(PonderLevel world, MultiBufferSource buffer, GuiGraphics graphics, float fade, float pt) {
-		PoseStack poseStack = graphics.pose();
-		EntityRenderDispatcher entityrenderermanager = Minecraft.getInstance()
-			.getEntityRenderDispatcher();
+	protected void renderLast(PonderLevel world, SuperRenderTypeBuffer buffer, SubmitNodeCollector queue,
+							  Camera camera, CameraRenderState cameraRenderState, PoseStack poseStack,
+							  float fade, float pt) {
+		EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 
 		if (entity == null) {
 			entity = pose.create(world);
+			if (entity.getId() == 0)
+				entity.setId(PonderLevel.nextEntityId());
 			entity.setYRot(entity.yRotO = 180);
 		}
 
@@ -131,9 +140,10 @@ public class ParrotElementImpl extends AnimatedSceneElementBase implements Parro
 			Mth.lerp(pt, entity.zo, entity.getZ()));
 
 		float angle = AngleHelper.angleLerp(pt, entity.yRotO, entity.getYRot());
-		poseStack.mulPose(Axis.YP.rotationDegrees(angle));
+		poseStack.rotateDegrees(Axis.YP, angle);
 
-		entityrenderermanager.render(entity, 0, 0, 0, 0, pt, poseStack, buffer, lightCoordsFromFade(fade));
+		EntityRenderState state = dispatcher.extractEntity(entity, pt);
+		dispatcher.submit(state, cameraRenderState, 0, 0, 0, poseStack, queue);
 		poseStack.popPose();
 	}
 

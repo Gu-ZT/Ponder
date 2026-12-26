@@ -11,16 +11,16 @@ import net.createmod.catnip.platform.CatnipServices;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 
 public class PonderCommand {
-	//public static final SuggestionProvider<CommandSourceStack> ITEM_PONDERS = SuggestionProviders.register(new ResourceLocation("all_ponders"), (iSuggestionProviderCommandContext, builder) -> SharedSuggestionProvider.suggestResource(PonderRegistry.ALL.keySet().stream(), builder));
+	//public static final SuggestionProvider<CommandSourceStack> ITEM_PONDERS = SuggestionProviders.register(Identifier.withDefaultNamespace("all_ponders"), (iSuggestionProviderCommandContext, builder) -> SharedSuggestionProvider.suggestResource(PonderRegistry.ALL.keySet().stream(), builder));
 	//TODO PonderRegistry can't be loaded on Server Dist
 
 	static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("ponder")
-			.requires(cs -> cs.hasPermission(0))
 			.executes(ctx -> openScene("ponder:tags", ctx.getSource().getPlayerOrException()))
 			.then(Commands.literal("reload")
 				.executes(ctx -> reloadPonderIndex(ctx.getSource().getPlayerOrException()))
@@ -31,14 +31,14 @@ public class PonderCommand {
 			.then(Commands.literal("tags")
 				.executes(ctx -> openScene("ponder:tags", ctx.getSource().getPlayerOrException()))
 			)
-			.then(Commands.argument("scene", ResourceLocationArgument.id())
+			.then(Commands.argument("scene", IdentifierArgument.id())
 				//.suggests(ITEM_PONDERS)
-				.executes(ctx -> openScene(ResourceLocationArgument.getId(ctx, "scene").toString(),
+				.executes(ctx -> openScene(IdentifierArgument.getId(ctx, "scene").toString(),
 					ctx.getSource().getPlayerOrException()))
 				.then(Commands.argument("targets", EntityArgument.players())
-					.requires(cs -> cs.hasPermission(2))
+					.requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
 					.executes(ctx -> openScene(
-						ResourceLocationArgument.getId(ctx, "scene").toString(),
+						IdentifierArgument.getId(ctx, "scene").toString(),
 						EntityArgument.getPlayers(ctx, "targets")))
 				)
 			);

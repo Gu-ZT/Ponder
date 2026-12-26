@@ -2,10 +2,10 @@ package net.createmod.catnip.render;
 
 import java.util.Objects;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class SpriteShiftEntry {
 	@Nullable
@@ -13,19 +13,27 @@ public class SpriteShiftEntry {
 	@Nullable
 	protected StitchedSprite target;
 
-	public void set(ResourceLocation originalLocation, ResourceLocation targetLocation) {
+	public void set(Identifier originalLocation, Identifier targetLocation) {
 		original = new StitchedSprite(originalLocation);
 		target = new StitchedSprite(targetLocation);
 	}
 
-	public ResourceLocation getOriginalResourceLocation() {
+	public Identifier getOriginalResourceLocation() {
 		Objects.requireNonNull(original);
 		return original.getLocation();
 	}
 
-	public ResourceLocation getTargetResourceLocation() {
+	public Identifier getTargetResourceLocation() {
 		Objects.requireNonNull(target);
 		return target.getLocation();
+	}
+
+	public Identifier getOriginalIdentifier() {
+		return getOriginalResourceLocation();
+	}
+
+	public Identifier getTargetIdentifier() {
+		return getTargetResourceLocation();
 	}
 
 	public TextureAtlasSprite getOriginal() {

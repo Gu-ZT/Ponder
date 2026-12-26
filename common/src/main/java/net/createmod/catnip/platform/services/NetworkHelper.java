@@ -1,6 +1,9 @@
 package net.createmod.catnip.platform.services;
 
+import java.util.Collection;
+
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.annotations.ClientOnly;
 import net.createmod.catnip.net.base.CatnipPacketRegistry;
@@ -28,6 +31,12 @@ public interface NetworkHelper {
 		}
 	}
 
+	default void sendToClients(Collection<ServerPlayer> players, CustomPacketPayload payload) {
+		for (ServerPlayer player : players) {
+			sendToClient(player, payload);
+		}
+	}
+
 	void sendToAllClients(CustomPacketPayload payload);
 
 	void sendToClientsTrackingAndSelf(Entity entity, CustomPacketPayload payload);
@@ -36,10 +45,14 @@ public interface NetworkHelper {
 
 	void sendToClientsTrackingChunk(ServerLevel serverLevel, ChunkPos chunk, CustomPacketPayload payload);
 
-	void sendToClientsAround(ServerLevel serverLevel, Vec3 pos, double radius, CustomPacketPayload payload);
+	void sendToClientsAround(ServerLevel serverLevel, @Nullable ServerPlayer excluded, Vec3 pos, double radius, CustomPacketPayload payload);
+
+	default void sendToClientsAround(ServerLevel serverLevel, Vec3 pos, double radius, CustomPacketPayload payload) {
+		sendToClientsAround(serverLevel, null, pos, radius, payload);
+	}
 
 	default void sendToClientsAround(ServerLevel serverLevel, Vec3i pos, double radius, CustomPacketPayload payload) {
-		sendToClientsAround(serverLevel, new Vec3(pos.getX(), pos.getY(), pos.getZ()), radius, payload);
+		sendToClientsAround(serverLevel, null, new Vec3(pos.getX(), pos.getY(), pos.getZ()), radius, payload);
 	}
 
 	default void simpleActionToClient(ServerPlayer player, String action, String value) {

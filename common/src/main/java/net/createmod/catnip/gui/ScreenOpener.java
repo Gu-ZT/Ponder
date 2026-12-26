@@ -5,62 +5,56 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.animation.LerpedFloat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 
 public class ScreenOpener {
-
 	private static final Deque<Screen> backStack = new ArrayDeque<>();
 	@Nullable
 	private static Screen backSteppedFrom = null;
 
 	public static void open(@Nullable Screen screen) {
-		open(Minecraft.getInstance().screen, screen);
+		open(Minecraft.getInstance().gui.screen(), screen);
 	}
 
 	public static void open(@Nullable Screen current, @Nullable Screen toOpen) {
 		backSteppedFrom = null;
 		if (current != null) {
-			if (backStack.size() >= 15) // don't go deeper than 15 steps
+			if (backStack.size() >= 15)
 				backStack.pollLast();
-
 			backStack.push(current);
-		} else
+		} else {
 			backStack.clear();
-
+		}
 		openScreen(toOpen);
 	}
 
-	public static void openPreviousScreen(Screen current, @Nullable NavigatableSimiScreen screenWithContext) {
+	public static void openPreviousScreen(Screen current, @Nullable Screen screenWithContext) {
 		if (backStack.isEmpty())
 			return;
 		backSteppedFrom = current;
 		Screen previousScreen = backStack.pop();
 		if (previousScreen instanceof NavigatableSimiScreen previousNavScreen) {
-			if (screenWithContext != null) {
-				screenWithContext.shareContextWith(previousNavScreen);
+			if (screenWithContext instanceof NavigatableSimiScreen navWithContext) {
+				navWithContext.shareContextWith(previousNavScreen);
 			}
 			previousNavScreen.transition
 				.startWithValue(-0.001)
-				//.chaseTimed(-1, 8);
-				//.chase(-1, .2f, LerpedFloat.Chaser.LINEAR);
 				.chase(-1, .3f, LerpedFloat.Chaser.EXP);
 		}
 		openScreen(previousScreen);
 	}
 
-	// transitions are only supported in simiScreens atm. they take care of all the
-	// rendering for it
-	public static void transitionTo(NavigatableSimiScreen screen) {
-		if (tryBackTracking(screen))
-			return;
-		screen.transition.startWithValue(0.001)
-			//.chaseTimed(1, 8);
-			//.chase(1, .2f, LerpedFloat.Chaser.LINEAR);
-			.chase(1, .3f, LerpedFloat.Chaser.EXP);
+	public static void transitionTo(@Nullable Screen screen) {
+		if (screen instanceof NavigatableSimiScreen navScreen) {
+			if (tryBackTracking(navScreen))
+				return;
+			navScreen.transition.startWithValue(0.001)
+				.chase(1, .3f, LerpedFloat.Chaser.EXP);
+		}
 		open(screen);
 	}
 
@@ -69,13 +63,17 @@ public class ScreenOpener {
 		if (screenHistory.isEmpty())
 			return false;
 		Screen previouslyRenderedScreen = screenHistory.get(0);
-		if (!(previouslyRenderedScreen instanceof NavigatableSimiScreen))
+		if (!(previouslyRenderedScreen instanceof NavigatableSimiScreen prevNav))
 			return false;
-		if (!screen.isEquivalentTo((NavigatableSimiScreen) previouslyRenderedScreen))
+		if (!screen.isEquivalentTo(prevNav))
 			return false;
 
-		openPreviousScreen(Minecraft.getInstance().screen, screen);
-		return true;
+		Screen current = Minecraft.getInstance().gui.screen();
+		if (current != null) {
+			openPreviousScreen(current, screen);
+			return true;
+		}
+		return false;
 	}
 
 	public static void clearStack() {
@@ -97,14 +95,12 @@ public class ScreenOpener {
 	}
 
 	private static void openScreen(@Nullable Screen screen) {
-		Minecraft.getInstance()
-			.tell(() -> {
-				Minecraft.getInstance()
-					.setScreen(screen);
-				Screen previouslyRenderedScreen = getPreviouslyRenderedScreen();
-				if (previouslyRenderedScreen != null && screen instanceof NavigatableSimiScreen)
-					previouslyRenderedScreen.init(Minecraft.getInstance(), screen.width, screen.height);
-			});
+		Minecraft.getInstance().schedule(() -> {
+			Minecraft.getInstance().gui.setScreen(screen);
+			Screen previouslyRenderedScreen = getPreviouslyRenderedScreen();
+			if (previouslyRenderedScreen != null && screen instanceof NavigatableSimiScreen) {
+				previouslyRenderedScreen.init(screen.width, screen.height);
+			}
+		});
 	}
-
 }

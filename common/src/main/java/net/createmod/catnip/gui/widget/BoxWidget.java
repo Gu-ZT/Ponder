@@ -2,9 +2,7 @@ package net.createmod.catnip.gui.widget;
 
 import java.util.function.Function;
 
-import javax.annotation.Nullable;
-
-import com.mojang.blaze3d.systems.RenderSystem;
+import org.jspecify.annotations.Nullable;
 
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.data.Couple;
@@ -12,11 +10,13 @@ import net.createmod.catnip.gui.UIRenderHelper;
 import net.createmod.catnip.gui.element.BoxElement;
 import net.createmod.catnip.gui.element.FadableScreenElement;
 import net.createmod.catnip.theme.Color;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 
 public class BoxWidget extends ElementWidget {
 
-	public static final Function<BoxWidget, FadableScreenElement> gradientFactory = (box) -> (ms, w, h, alpha) -> UIRenderHelper.angledGradient(ms, 90, w / 2, -2, w + 4, h + 4, box.gradientColor);
+	public static final Function<BoxWidget, FadableScreenElement> gradientFactory = (box) -> (graphics, w, h, alpha) ->
+		UIRenderHelper.angledGradient(graphics, 90, w / 2, -2, w + 4, h + 4, box.gradientColor);
 
 	protected BoxElement box;
 
@@ -51,17 +51,17 @@ public class BoxWidget extends ElementWidget {
 		previousGradient = gradientColor = gradientTarget = getColorIdle();
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends BoxWidget> T withBounds(int width, int height) {
 		this.width = width;
 		this.height = height;
-		//noinspection unchecked
 		return (T) this;
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends BoxWidget> T withBorderColors(Couple<Color> colors) {
 		this.customBorder = colors;
 		updateGradientFromState();
-		//noinspection unchecked
 		return (T) this;
 	}
 
@@ -69,12 +69,13 @@ public class BoxWidget extends ElementWidget {
 		return this.withBorderColors(Couple.create(top, bot));
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends BoxWidget> T withCustomBackground(Color color) {
 		this.customBackground = color;
-		//noinspection unchecked
 		return (T) this;
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends BoxWidget> T withCustomTheme(
 		@Nullable Couple<Color> colorIdle,
 		@Nullable Couple<Color> colorHover,
@@ -94,13 +95,12 @@ public class BoxWidget extends ElementWidget {
 			this.colorDisabled = colorDisabled;
 
 		updateGradientFromState();
-		//noinspection unchecked
 		return (T) this;
 	}
 
+	@SuppressWarnings("unchecked")
 	public <T extends BoxWidget> T animateColors(boolean b) {
 		this.animateColors = b;
-		//noinspection unchecked
 		return (T) this;
 	}
 
@@ -111,18 +111,16 @@ public class BoxWidget extends ElementWidget {
 	}
 
 	@Override
-	public void onClick(double x, double y) {
-		super.onClick(x, y);
+	public void onClick(MouseButtonEvent event, boolean doubleClick) {
+		super.onClick(event, doubleClick);
 
 		gradientColor = getColorClick();
 		startGradientAnimation(getColorForState(), 0.15);
 	}
 
 	@Override
-	protected void beforeRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	protected void beforeRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		super.beforeRender(graphics, mouseX, mouseY, partialTicks);
-
-		RenderSystem.enableDepthTest();
 
 		if (isHovered != wasHovered) {
 			animateGradientFromState();
@@ -134,11 +132,10 @@ public class BoxWidget extends ElementWidget {
 			float animationValue = 1 - Math.abs(colorAnimation.getValue(partialTicks));
 			gradientColor = previousGradient.mapWithParams((prev, target) -> prev.mixWith(target, animationValue), gradientTarget);
 		}
-
 	}
 
 	@Override
-	public void doRender(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+	public void doRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		float fadeValue = fade.getValue(partialTicks);
 		if (fadeValue < .1f)
 			return;
@@ -164,13 +161,6 @@ public class BoxWidget extends ElementWidget {
 		float padY = 2 + paddingY;
 
 		return getX() - padX <= mX && getY() - padY <= mY && mX < getX() + padX + width && mY < getY() + padY + height;
-	}
-
-	@Override
-	protected boolean clicked(double pMouseX, double pMouseY) {
-		if (!active || !visible)
-			return false;
-		return isMouseOver(pMouseX, pMouseY);
 	}
 
 	public BoxElement getBox() {
@@ -226,5 +216,4 @@ public class BoxWidget extends ElementWidget {
 	public Couple<Color> getColorDisabled() {
 		return colorDisabled;
 	}
-
 }

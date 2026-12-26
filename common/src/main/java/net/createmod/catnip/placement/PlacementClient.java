@@ -3,18 +3,10 @@ package net.createmod.catnip.placement;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.annotation.Nullable;
+import org.joml.Matrix3x2fStack;
+import org.jspecify.annotations.Nullable;
 
-import org.joml.Matrix4f;
-
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.math.Axis;
 
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.math.AngleHelper;
@@ -22,11 +14,13 @@ import net.createmod.catnip.math.VecHelper;
 import net.createmod.ponder.config.CClient;
 import net.createmod.ponder.enums.PonderConfig;
 import net.createmod.ponder.enums.PonderGuiTextures;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -57,28 +51,19 @@ public class PlacementClient {
 
 		if (animationTick < 10)
 			animationTick++;
-
 	}
 
 	private static void checkHelpers() {
 		Minecraft mc = Minecraft.getInstance();
 		ClientLevel world = mc.level;
 
-		if (world == null)
+		if (world == null || !(mc.hitResult instanceof BlockHitResult ray) || mc.player == null)
 			return;
 
-		if (!(mc.hitResult instanceof BlockHitResult ray))
-			return;
-
-		if (mc.player == null)
-			return;
-
-		if (mc.player.isShiftKeyDown())// for now, disable all helpers when sneaking TODO add helpers that respect
-			// sneaking but still show position
+		if (mc.player.isShiftKeyDown())
 			return;
 
 		for (InteractionHand hand : InteractionHand.values()) {
-
 			ItemStack heldItem = mc.player.getItemInHand(hand);
 
 			List<IPlacementHelper> filteredForHeldItem = new ArrayList<>();
@@ -112,14 +97,10 @@ public class PlacementClient {
 					atLeastOneMatch = true;
 					break;
 				}
-
 			}
 
-			// at least one helper activated, no need to check the offhand if we are still
-			// in the mainhand
 			if (atLeastOneMatch)
 				return;
-
 		}
 	}
 
@@ -129,20 +110,15 @@ public class PlacementClient {
 		if (target == null)
 			return;
 
-		if (lastTarget == null) {
-			lastTarget = target;
-			return;
-		}
-
-		if (!lastTarget.equals(target))
+		if (lastTarget == null || !lastTarget.equals(target))
 			lastTarget = target;
 	}
 
-	public static void onRenderCrosshairOverlay(GuiGraphics graphics, float partialTicks) {
+	public static void onRenderCrosshairOverlay(GuiGraphicsExtractor graphics, float partialTicks) {
 		Minecraft mc = Minecraft.getInstance();
 		Player player = mc.player;
 
-		if (player != null && animationTick > 0) {
+		if (player != null && animationTick > 0 && lastTarget != null) {
 			float screenY = graphics.guiHeight() / 2f;
 			float screenX = graphics.guiWidth() / 2f;
 			float progress = getCurrentAlpha();
@@ -151,26 +127,29 @@ public class PlacementClient {
 		}
 	}
 
-	public static float getCurrentAlpha() {
-		return Math.min(animationTick / 10f/* + event.getPartialTicks() */, 1f);
+	public static void renderCrosshairOverlay(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+		onRenderCrosshairOverlay(graphics, deltaTracker.getGameTimeDeltaPartialTick(true));
 	}
 
-	private static void drawDirectionIndicator(GuiGraphics graphics, float partialTicks, float centerX, float centerY,
+	public static float getCurrentAlpha() {
+		return Math.min(animationTick / 10f, 1f);
+	}
+
+	private static void drawDirectionIndicator(GuiGraphicsExtractor graphics, float partialTicks, float centerX, float centerY,
 											   float progress) {
-		float r = .8f;
-		float g = .8f;
-		float b = .8f;
+		if (lastTarget == null)
+			return;
 		float a = progress * progress;
 
 		Vec3 projTarget = VecHelper.projectToPlayerView(VecHelper.getCenterOf(lastTarget), partialTicks);
 
-		Vec3 target = new Vec3(projTarget.x, projTarget.y, 0);
+		Vec3 targetVec = new Vec3(projTarget.x, projTarget.y, 0);
 		if (projTarget.z > 0)
-			target = target.reverse();
+			targetVec = targetVec.reverse();
 
-		Vec3 norm = target.normalize();
+		Vec3 norm = targetVec.normalize();
 		Vec3 ref = new Vec3(0, 1, 0);
-		float targetAngle = AngleHelper.deg(-Math.acos(norm.dot(ref)));
+		float targetAngle = AngleHelper.deg(-Math.acos(Math.clamp(norm.dot(ref), -1.0, 1.0)));
 
 		if (norm.x < 0)
 			targetAngle = 360 - targetAngle;
@@ -184,86 +163,37 @@ public class PlacementClient {
 		float snapSize = 22.5f;
 		float snappedAngle = (snapSize * Math.round(angle.getValue(0f) / snapSize)) % 360f;
 
-		float length = 10;
-
 		CClient.PlacementIndicatorSetting mode = PonderConfig.client().placementIndicator.get();
-		PoseStack poseStack = graphics.pose();
-		if (mode == CClient.PlacementIndicatorSetting.TRIANGLE)
-			fadedArrow(poseStack, centerX, centerY, r, g, b, a, length, snappedAngle);
-		else if (mode == CClient.PlacementIndicatorSetting.TEXTURE)
-			textured(poseStack, centerX, centerY, a, snappedAngle);
+		if (mode == CClient.PlacementIndicatorSetting.NONE)
+			return;
+
+		textured(graphics, centerX, centerY, a, snappedAngle);
 	}
 
-	private static void fadedArrow(PoseStack ms, float centerX, float centerY, float r, float g, float b, float a,
-								   float length, float snappedAngle) {
-		//RenderSystem.disableTexture();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShader(GameRenderer::getPositionColorShader);
+	public static void textured(GuiGraphicsExtractor graphics, float centerX, float centerY, float alpha, float snappedAngle) {
+		Matrix3x2fStack poseStack = graphics.pose();
+		poseStack.pushMatrix();
+		poseStack.translate(centerX, centerY);
+		float scale = PonderConfig.client().indicatorScale.get().floatValue() * 0.75f;
+		poseStack.scale(scale, scale);
 
-		ms.pushPose();
-		ms.translate(centerX, centerY, 5);
-		ms.mulPose(Axis.ZP.rotationDegrees(angle.getValue(0)));
-		// RenderSystem.rotatef(snappedAngle, 0, 0, 1);
-		double scale = PonderConfig.client().indicatorScale.get();
-		ms.scale((float) scale, (float) scale, 1);
+		int index = Math.floorMod(Math.round(snappedAngle / 22.5f), 16);
+		int color = ARGB.color((int) (Math.clamp(alpha, 0f, 1f) * 255f), 255, 255, 255);
+		graphics.blit(
+			GuiPipeline.TEXTURED,
+			PonderGuiTextures.PLACEMENT_INDICATOR_SHEET.location,
+			-8, -8,
+			0, index * 16,
+			16, 16,
+			16, 256,
+			color
+		);
 
-		Tesselator tesselator = Tesselator.getInstance();
-		BufferBuilder bufferbuilder = tesselator.begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
-
-		Matrix4f mat = ms.last().pose();
-
-		bufferbuilder.addVertex(mat, 0, -(10 + length), 0).setColor(r, g, b, a);
-
-		bufferbuilder.addVertex(mat, -9, -3, 0).setColor(r, g, b, 0f);
-		bufferbuilder.addVertex(mat, -6, -6, 0).setColor(r, g, b, 0f);
-		bufferbuilder.addVertex(mat, -3, -8, 0).setColor(r, g, b, 0f);
-		bufferbuilder.addVertex(mat, 0, -8.5f, 0).setColor(r, g, b, 0f);
-		bufferbuilder.addVertex(mat, 3, -8, 0).setColor(r, g, b, 0f);
-		bufferbuilder.addVertex(mat, 6, -6, 0).setColor(r, g, b, 0f);
-		bufferbuilder.addVertex(mat, 9, -3, 0).setColor(r, g, b, 0f);
-
-		BufferUploader.drawWithShader(bufferbuilder.buildOrThrow());
-		RenderSystem.disableBlend();
-		//RenderSystem.enableTexture();
-		ms.popPose();
+		poseStack.popMatrix();
 	}
 
+	@Deprecated
 	public static void textured(PoseStack ms, float centerX, float centerY, float alpha, float snappedAngle) {
-		//RenderSystem.enableTexture();
-		PonderGuiTextures.PLACEMENT_INDICATOR_SHEET.bind();
-		RenderSystem.enableDepthTest();
-		RenderSystem.enableBlend();
-		RenderSystem.defaultBlendFunc();
-		RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-
-		ms.pushPose();
-		ms.translate(centerX, centerY, 50);
-		float scale = PonderConfig.client().indicatorScale.get()
-			.floatValue() * .75f;
-		ms.scale(scale, scale, 1);
-		ms.scale(12, 12, 1);
-
-		float index = snappedAngle / 22.5f;
-		float tex_size = 16f / 256f;
-
-		float tx = 0;
-		float ty = index * tex_size;
-		float tw = 1f;
-		float th = tex_size;
-
-		Tesselator tesselator = Tesselator.getInstance();
-		BufferBuilder buffer = tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-
-		Matrix4f mat = ms.last().pose();
-		buffer.addVertex(mat, -1, -1, 0).setColor(1f, 1f, 1f, alpha).setUv(tx, ty);
-		buffer.addVertex(mat, -1, 1, 0).setColor(1f, 1f, 1f, alpha).setUv(tx, ty + th);
-		buffer.addVertex(mat, 1, 1, 0).setColor(1f, 1f, 1f, alpha).setUv(tx + tw, ty + th);
-		buffer.addVertex(mat, 1, -1, 0).setColor(1f, 1f, 1f, alpha).setUv(tx + tw, ty);
-
-		BufferUploader.drawWithShader(buffer.buildOrThrow());
-
-		RenderSystem.disableBlend();
-		ms.popPose();
+		// No-op in 26.4.1 Vulkan-safe GUI pipeline; callers should migrate to textured(GuiGraphicsExtractor, ...)
 	}
 }

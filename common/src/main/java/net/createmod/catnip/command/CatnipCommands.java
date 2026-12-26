@@ -17,7 +17,6 @@ public class CatnipCommands {
 		LiteralCommandNode<CommandSourceStack> util = buildUtilityCommands();
 
 		LiteralCommandNode<CommandSourceStack> catnipRoot = Commands.literal("catnip")
-			.requires(cs -> cs.hasPermission(0))
 			.then(ConfigCommand.register())
 			.then(util)
 			.build();
