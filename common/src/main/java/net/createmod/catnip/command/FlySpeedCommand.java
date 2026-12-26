@@ -1,7 +1,6 @@
 package net.createmod.catnip.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 
@@ -9,6 +8,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.FloatArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,12 +20,12 @@ public class FlySpeedCommand {
 	public static ArgumentBuilder<CommandSourceStack, ?> register() {
 		return Commands.literal("flySpeed")
 			.requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
-			.then(Commands.argument("speed", FloatArgumentType.floatArg(0))
+			.then(Commands.argument("speed", FloatArgument.floatArg(0))
 				.then(Commands.argument("target", EntityArgument.player())
 					.executes(ctx -> sendFlySpeedUpdate(ctx, EntityArgument.getPlayer(ctx, "target"),
-						FloatArgumentType.getFloat(ctx, "speed"))))
+						FloatArgument.getFloat(ctx, "speed"))))
 				.executes(ctx -> sendFlySpeedUpdate(ctx, ctx.getSource()
-					.getPlayerOrException(), FloatArgumentType.getFloat(ctx, "speed"))))
+					.getPlayerOrException(), FloatArgument.getFloat(ctx, "speed"))))
 			.then(Commands.literal("reset")
 				.then(Commands.argument("target", EntityArgument.player())
 					.executes(ctx -> sendFlySpeedUpdate(ctx, EntityArgument.getPlayer(ctx, "target"), 0.05f)))

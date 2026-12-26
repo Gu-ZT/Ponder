@@ -1,7 +1,6 @@
 package net.createmod.catnip.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 
 import net.createmod.catnip.config.ui.ConfigHelper;
@@ -12,6 +11,7 @@ import net.createmod.catnip.platform.CatnipServices;
 import net.createmod.ponder.Ponder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
@@ -45,10 +45,10 @@ public class ConfigCommand {
 				})
 				.then(Commands.literal("set")
 					.requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
-					.then(Commands.argument("value", StringArgumentType.string())
+					.then(Commands.argument("value", StringArgument.string())
 						.executes(ctx -> {
 							ConfigHelper.ConfigPath path = ConfigPathArgument.getPath(ctx, "path");
-							String value = StringArgumentType.getString(ctx, "value");
+							String value = StringArgument.getString(ctx, "value");
 
 							if (path.getType() == ModConfig.Type.CLIENT) {
 								ServerPlayer player = ctx.getSource().getPlayerOrException();
