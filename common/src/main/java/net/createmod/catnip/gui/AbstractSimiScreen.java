@@ -155,7 +155,7 @@ public abstract class AbstractSimiScreen extends Screen {
 	protected void prepareFrame() {}
 
 	protected void renderWindowBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
-		extractBackground(graphics);
+		// Screen.extractRenderStateWithTooltipAndSubtitles already invokes extractBackground(graphics) before extractRenderState(graphics).
 	}
 
 	protected abstract void renderWindow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks);

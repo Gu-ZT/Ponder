@@ -137,11 +137,8 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 	@Override
 	protected void renderWindowBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
 		if (transition.getChaseTarget() == 0 || transition.settled()) {
-			extractBackground(graphics);
 			return;
 		}
-
-		extractBackground(graphics);
 
 		Matrix3x2fStack ms = graphics.pose();
 
@@ -156,23 +153,25 @@ public abstract class NavigatableSimiScreen extends AbstractSimiScreen {
 		if (lastScreen != null && lastScreen != this && !transition.settled()) {
 			currentlyRenderingPreviousScreen = true;
 			ms.pushMatrix();
+			try {
+				int dpx = (int) (guiScaledWidth / 2);
+				int dpy = (int) (guiScaledHeight / 2);
+				if (lastScreen instanceof NavigatableSimiScreen navigableScreen && tValue > 0) {
+					dpx = navigableScreen.depthPointX;
+					dpy = navigableScreen.depthPointY;
+				}
 
-			int dpx = (int) (guiScaledWidth / 2);
-			int dpy = (int) (guiScaledHeight / 2);
-			if (lastScreen instanceof NavigatableSimiScreen navigableScreen && tValue > 0) {
-				dpx = navigableScreen.depthPointX;
-				dpy = navigableScreen.depthPointY;
+				float lastScale = 1 + (0.2f * tValue);
+				ms.translate(dpx, dpy);
+				ms.scale(lastScale, lastScale);
+				ms.translate(-dpx, -dpy);
+
+				graphics.extractWithoutMouse(() -> lastScreen.extractRenderState(graphics));
+			} finally {
+				ms.popMatrix();
+				graphics.nextStratum();
+				currentlyRenderingPreviousScreen = false;
 			}
-
-			float lastScale = 1 + (0.2f * tValue);
-			ms.translate(dpx, dpy);
-			ms.scale(lastScale, lastScale);
-			ms.translate(-dpx, -dpy);
-
-			graphics.extractWithoutMouse(() -> lastScreen.extractRenderState(graphics));
-			ms.popMatrix();
-			graphics.nextStratum();
-			currentlyRenderingPreviousScreen = false;
 		}
 
 		float scale = tValue > 0 ? 1 - 0.5f * (1 - tValueAbsolute) : 1 + .5f * (1 - tValueAbsolute);
