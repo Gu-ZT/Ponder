@@ -7,7 +7,9 @@ import org.jspecify.annotations.Nullable;
 
 import net.createmod.ponder.api.registration.TagBuilder;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 
 public class PonderTagBuilder implements TagBuilder {
@@ -65,10 +67,16 @@ public class PonderTagBuilder implements TagBuilder {
 
 	@Override
 	public TagBuilder item(ItemLike item, boolean useAsIcon, boolean useAsMainItem) {
+		Supplier<ItemStack> stackSupplier = () -> {
+			Item resolved = item.asItem();
+			if (resolved == Items.AIR || !resolved.builtInRegistryHolder().areComponentsBound())
+				return ItemStack.EMPTY;
+			return new ItemStack(resolved);
+		};
 		if (useAsIcon)
-			this.itemIcon = () -> new ItemStack(item);
+			this.itemIcon = stackSupplier;
 		if (useAsMainItem)
-			this.mainItem = () -> new ItemStack(item);
+			this.mainItem = stackSupplier;
 		return this;
 	}
 

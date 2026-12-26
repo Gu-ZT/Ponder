@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.gui.ILightingSettings;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
@@ -121,6 +122,15 @@ public class GuiGameElement {
 		}
 	}
 
+	private static ItemStack safeStack(@Nullable ItemLike provider) {
+		if (provider == null)
+			return ItemStack.EMPTY;
+		Item item = provider.asItem();
+		if (item == Items.AIR || !item.builtInRegistryHolder().areComponentsBound())
+			return ItemStack.EMPTY;
+		return new ItemStack(item);
+	}
+
 	public static class GuiItemRenderBuilder extends GuiRenderBuilder {
 		private final ItemStack stack;
 
@@ -129,7 +139,7 @@ public class GuiGameElement {
 		}
 
 		public GuiItemRenderBuilder(@Nullable ItemLike provider) {
-			this(provider == null ? ItemStack.EMPTY : new ItemStack(provider));
+			this(safeStack(provider));
 		}
 
 		@Override
@@ -149,8 +159,7 @@ public class GuiGameElement {
 
 		public GuiBlockStateRenderBuilder(@Nullable BlockState blockState) {
 			this.blockState = blockState == null ? Blocks.AIR.defaultBlockState() : blockState;
-			ItemLike item = this.blockState.getBlock().asItem();
-			this.fallbackStack = item != Items.AIR ? new ItemStack(item) : ItemStack.EMPTY;
+			this.fallbackStack = safeStack(this.blockState.getBlock());
 		}
 
 		@Override
