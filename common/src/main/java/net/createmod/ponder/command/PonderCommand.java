@@ -13,6 +13,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 
 public class PonderCommand {
@@ -36,7 +37,7 @@ public class PonderCommand {
 				.executes(ctx -> openScene(IdentifierArgument.getId(ctx, "scene").toString(),
 					ctx.getSource().getPlayerOrException()))
 				.then(Commands.argument("targets", EntityArgument.players())
-					.requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+					.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
 					.executes(ctx -> openScene(
 						IdentifierArgument.getId(ctx, "scene").toString(),
 						EntityArgument.getPlayers(ctx, "targets")))

@@ -14,6 +14,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.server.permissions.Permissions;
 import net.neoforged.fml.config.ModConfig;
 
@@ -44,7 +45,7 @@ public class ConfigCommand {
 					return Command.SINGLE_SUCCESS;
 				})
 				.then(Commands.literal("set")
-					.requires(cs -> cs.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+					.requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
 					.then(Commands.argument("value", StringArgument.string())
 						.executes(ctx -> {
 							ConfigHelper.ConfigPath path = ConfigPathArgument.getPath(ctx, "path");
