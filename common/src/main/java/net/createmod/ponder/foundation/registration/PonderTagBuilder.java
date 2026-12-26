@@ -1,6 +1,7 @@
 package net.createmod.ponder.foundation.registration;
 
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
@@ -19,8 +20,8 @@ public class PonderTagBuilder implements TagBuilder {
 	boolean addToIndex = false;
 	@Nullable
 	Identifier textureIconLocation;
-	ItemStack itemIcon = ItemStack.EMPTY;
-	ItemStack mainItem = ItemStack.EMPTY;
+	Supplier<ItemStack> itemIcon = () -> ItemStack.EMPTY;
+	Supplier<ItemStack> mainItem = () -> ItemStack.EMPTY;
 
 	public PonderTagBuilder(Identifier id, Consumer<PonderTagBuilder> onFinish) {
 		this.id = id;
@@ -65,9 +66,9 @@ public class PonderTagBuilder implements TagBuilder {
 	@Override
 	public TagBuilder item(ItemLike item, boolean useAsIcon, boolean useAsMainItem) {
 		if (useAsIcon)
-			this.itemIcon = new ItemStack(item);
+			this.itemIcon = () -> new ItemStack(item);
 		if (useAsMainItem)
-			this.mainItem = new ItemStack(item);
+			this.mainItem = () -> new ItemStack(item);
 		return this;
 	}
 

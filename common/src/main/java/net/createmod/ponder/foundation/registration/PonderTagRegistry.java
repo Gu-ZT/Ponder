@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
@@ -24,9 +26,17 @@ public class PonderTagRegistry implements TagRegistryAccess {
 	private final Map<Identifier, PonderTag> registeredTags;
 	private final List<PonderTag> listedTags;
 
-	private final PonderTag MISSING = new PonderTag(Ponder.asResource("not_registered"), null,
-		Items.BARRIER.getDefaultInstance(),
-		Items.BARRIER.getDefaultInstance());
+	@Nullable
+	private PonderTag missing;
+
+	private PonderTag getMissing() {
+		if (missing == null) {
+			missing = new PonderTag(Ponder.asResource("not_registered"), null,
+				Items.BARRIER::getDefaultInstance,
+				Items.BARRIER::getDefaultInstance);
+		}
+		return missing;
+	}
 
 	private boolean allowRegistration = true;
 
@@ -72,7 +82,7 @@ public class PonderTagRegistry implements TagRegistryAccess {
 
 	@Override
 	public PonderTag getRegisteredTag(Identifier tagLocation) {
-		return registeredTags.getOrDefault(tagLocation, MISSING);
+		return registeredTags.getOrDefault(tagLocation, getMissing());
 	}
 
 	@Override
