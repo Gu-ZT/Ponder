@@ -33,12 +33,12 @@ public record PonderSceneRenderState(
 
 	@Override
 	public int x1() {
-		return Math.max(1, screenWidth / Math.max(1, guiScale));
+		return Math.max(1, width);
 	}
 
 	@Override
 	public int y1() {
-		return Math.max(1, screenHeight / Math.max(1, guiScale));
+		return Math.max(1, height);
 	}
 
 	@Override

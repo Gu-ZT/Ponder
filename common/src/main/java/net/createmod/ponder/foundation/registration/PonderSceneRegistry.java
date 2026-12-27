@@ -28,11 +28,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -150,6 +154,34 @@ public class PonderSceneRegistry implements SceneRegistryAccess {
 	public static StructureTemplate loadSchematic(InputStream resourceStream) throws IOException {
 		DataInputStream stream = new DataInputStream(new BufferedInputStream(new GZIPInputStream(resourceStream)));
 		CompoundTag nbt = NbtIo.read(stream, NbtAccounter.create(0x20000000L));
-		return StructureTemplate.load(BuiltInRegistries.BLOCK, nbt);
+		int version = NbtUtils.getDataVersion(nbt, 500);
+		CompoundTag fixed = DataFixTypes.STRUCTURE.updateToCurrentVersion(DataFixers.getDataFixer(), nbt, version);
+		normalizeLegacyStructureTags(fixed);
+		return StructureTemplate.load(BuiltInRegistries.BLOCK, fixed);
+	}
+
+	private static void normalizeLegacyStructureTags(CompoundTag root) {
+		if (!root.contains("size") && root.contains("Size")) {
+			root.getList("Size").ifPresent(size -> root.put("size", size));
+		}
+		root.getList("palette").ifPresent(PonderSceneRegistry::normalizeLegacyPalette);
+		root.getList("palettes").ifPresent(palettes -> {
+			for (int i = 0; i < palettes.size(); i++) {
+				palettes.getList(i).ifPresent(PonderSceneRegistry::normalizeLegacyPalette);
+			}
+		});
+	}
+
+	private static void normalizeLegacyPalette(ListTag palette) {
+		for (int i = 0; i < palette.size(); i++) {
+			palette.getCompound(i).ifPresent(entry -> {
+				if (!entry.contains("id") && entry.contains("Name")) {
+					entry.getString("Name").ifPresent(name -> entry.putString("id", name));
+				}
+				if (!entry.contains("properties") && entry.contains("Properties")) {
+					entry.getCompound("Properties").ifPresent(props -> entry.put("properties", props));
+				}
+			});
+		}
 	}
 }

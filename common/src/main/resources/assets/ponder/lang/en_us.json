@@ -23,6 +23,28 @@
   "key.ponder.ponder": "Ponder",
   "key.categories.ponder": "Ponder",
 
+  "ponder.configuration.title": "Ponder Configuration",
+  "ponder.configuration.section.ponder.client.toml": "Client Settings",
+  "ponder.configuration.section.ponder.client.toml.title": "Ponder Client Settings",
+  "ponder.configuration.comfyReading": "Comfy Reading",
+  "ponder.configuration.comfyReading.tooltip": "Slow down a ponder scene whenever there is text on screen.",
+  "ponder.configuration.editingMode": "Editing Mode",
+  "ponder.configuration.editingMode.tooltip": "Show additional info in the ponder view and reload scene scripts more frequently.",
+  "ponder.configuration.placementAssist": "Placement Assist",
+  "ponder.configuration.placementAssist.button": "Edit",
+  "ponder.configuration.placementAssist.tooltip": "Settings for the Placement Assist",
+  "ponder.configuration.placementAssist.indicatorType": "Indicator Type",
+  "ponder.configuration.placementAssist.indicatorType.tooltip": "What indicator should be used when showing where the assisted placement ends up relative to your crosshair. Choose 'None' to disable the indicator altogether.",
+  "ponder.configuration.placementAssist.indicatorType.texture": "Texture",
+  "ponder.configuration.placementAssist.indicatorType.triangle": "Triangle",
+  "ponder.configuration.placementAssist.indicatorType.none": "None",
+  "ponder.configuration.placementAssist.indicatorScale": "Indicator Scale",
+  "ponder.configuration.placementAssist.indicatorScale.tooltip": "Change the size of the Indicator by this multiplier.",
+  "ponder.configuration.indicatorType": "Indicator Type",
+  "ponder.configuration.indicatorType.tooltip": "What indicator should be used when showing where the assisted placement ends up relative to your crosshair. Choose 'None' to disable the indicator altogether.",
+  "ponder.configuration.indicatorScale": "Indicator Scale",
+  "ponder.configuration.indicatorScale.tooltip": "Change the size of the Indicator by this multiplier.",
+
   "catnip.ui.client_config_button_label": "Client Config",
   "catnip.ui.common_config_button_label": "Common Config",
   "catnip.ui.server_config_button_label": "Server Config",
@@ -64,6 +86,6 @@
   "catnip.ui.search_hint": "Ctrl + F to Search...",
   "catnip.ui.other_mods_config_unavailable": "This Mod does not have any configs registered or is not using Forge's config system",
 
-  "catnip.util.unable_to_find_config.message" : "Unable to find the specified config",
+  "catnip.util.unable_to_find_config.message": "Unable to find the specified config",
   "catnip.util.fly_speed_set.message": "Temporarily set %1$s's Flying Speed to %2$s"
 }

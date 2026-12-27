@@ -1,6 +1,10 @@
 package net.createmod.ponder.config;
 
+import java.util.Locale;
+
 import net.createmod.catnip.config.ConfigBase;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.common.TranslatableEnum;
 
 public class CClient extends ConfigBase {
 
@@ -17,8 +21,13 @@ public class CClient extends ConfigBase {
 	public final ConfigFloat indicatorScale = f(1.0f, 0f, "indicatorScale",
 		Comments.indicatorScale);
 
-	public enum PlacementIndicatorSetting {
-		TEXTURE, TRIANGLE, NONE
+	public enum PlacementIndicatorSetting implements TranslatableEnum {
+		TEXTURE, TRIANGLE, NONE;
+
+		@Override
+		public Component getTranslatedName() {
+			return Component.translatable("ponder.configuration.placementAssist.indicatorType." + name().toLowerCase(Locale.ROOT));
+		}
 	}
 
 	@Override

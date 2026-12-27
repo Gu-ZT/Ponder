@@ -2,15 +2,17 @@ package net.createmod.ponder.foundation.ui;
 
 import org.joml.Matrix4f;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
 import net.createmod.catnip.gui.UIRenderHelper;
-import net.createmod.catnip.render.DefaultSuperRenderTypeBuffer;
+import net.createmod.catnip.render.SubmitNodeSuperRenderTypeBuffer;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.catnip.theme.Color;
 import net.createmod.ponder.foundation.PonderScene;
 import net.createmod.ponder.foundation.PonderScene.SceneTransform;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -23,6 +25,7 @@ public class PonderSceneRenderer extends PictureInPictureRenderer<PonderSceneRen
 
 	@Override
 	protected void renderToTexture(PonderSceneRenderState state, PoseStack poseStack, SubmitNodeCollector queue) {
+		Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_3D);
 		poseStack.pushPose();
 		poseStack.setIdentity();
 
@@ -33,7 +36,7 @@ public class PonderSceneRenderer extends PictureInPictureRenderer<PonderSceneRen
 
 	private void renderScene(PonderSceneRenderState state, PoseStack poseStack, SubmitNodeCollector queue) {
 		float partialTicks = state.partialTicks();
-		SuperRenderTypeBuffer buffer = DefaultSuperRenderTypeBuffer.getInstance();
+		SuperRenderTypeBuffer buffer = new SubmitNodeSuperRenderTypeBuffer(queue);
 		PonderScene scene = state.scene();
 
 		poseStack.pushPose();
@@ -42,6 +45,7 @@ public class PonderSceneRenderer extends PictureInPictureRenderer<PonderSceneRen
 		transform.apply(poseStack, partialTicks);
 		transform.updateSceneRVE(partialTicks);
 		scene.renderScene(buffer, queue, poseStack, partialTicks);
+		buffer.draw();
 
 		// kool shadow fx
 		if (!scene.shouldHidePlatformShadow()) {

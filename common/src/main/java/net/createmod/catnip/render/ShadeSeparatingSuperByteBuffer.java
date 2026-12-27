@@ -14,6 +14,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.ARGB;
@@ -67,6 +69,136 @@ public class ShadeSeparatingSuperByteBuffer implements SuperByteBuffer {
 
 	public ShadeSeparatingSuperByteBuffer(TemplateMesh template) {
 		this(template, new int[0]);
+	}
+
+	@Override
+	public void submitInto(PoseStack ms, SubmitNodeCollector collector, RenderType renderType) {
+		if (isEmpty()) {
+			reset();
+			return;
+		}
+
+		final Matrix4f snapLocalPose = new Matrix4f(transforms.last().pose());
+		final Matrix3f snapLocalNormal = new Matrix3f(transforms.last().normal());
+		final boolean snapHasColor = hasCustomColor;
+		final float snapR = r;
+		final float snapG = g;
+		final float snapB = b;
+		final float snapA = a;
+		final SpriteShiftFunc snapShift = spriteShiftFunc;
+		final int snapOverlay = hasCustomOverlay ? overlay : OverlayTexture.NO_OVERLAY;
+		final boolean snapHasLight = hasCustomLight;
+		final int snapPackedLight = packedLight;
+		final boolean snapUseLevelLight = useLevelLight;
+		final BlockAndLightGetter snapLevel = levelWithLight;
+		final Matrix4f snapLightTransform = lightTransform != null ? new Matrix4f(lightTransform) : null;
+
+		reset();
+
+		collector.submitCustomGeometry(ms, renderType, (pose, consumer) -> renderSnapshot(
+			pose,
+			consumer,
+			snapLocalPose,
+			snapLocalNormal,
+			snapHasColor,
+			snapR,
+			snapG,
+			snapB,
+			snapA,
+			snapShift,
+			snapOverlay,
+			snapHasLight,
+			snapPackedLight,
+			snapUseLevelLight,
+			snapLevel,
+			snapLightTransform
+		));
+	}
+
+	private void renderSnapshot(
+		PoseStack.Pose inputPose,
+		VertexConsumer builder,
+		Matrix4f localTransforms,
+		Matrix3f localNormalTransforms,
+		boolean snapHasColor,
+		float snapR,
+		float snapG,
+		float snapB,
+		float snapA,
+		@Nullable SpriteShiftFunc snapShift,
+		int resolvedOverlay,
+		boolean snapHasLight,
+		int snapPackedLight,
+		boolean snapUseLevelLight,
+		@Nullable BlockAndLightGetter snapLevel,
+		@Nullable Matrix4f snapLightTransform
+	) {
+		Long2IntMap lightCache = snapUseLevelLight && snapLevel != null ? new Long2IntOpenHashMap() : null;
+
+		Matrix4f modelMat = new Matrix4f(inputPose.pose()).mul(localTransforms);
+		Matrix3f normalMat = new Matrix3f(inputPose.normal()).mul(localNormalTransforms);
+
+		Vector4f pos = new Vector4f();
+		Vector3f normal = new Vector3f(0f, 1f, 0f);
+		ShiftOutput shiftOutput = new ShiftOutput();
+		Vector4f lightPos = new Vector4f();
+
+		int vertexCount = template.vertexCount();
+		for (int i = 0; i < vertexCount; i++) {
+			if ((i & 3) == 0) {
+				computeQuadNormal(template, i, vertexCount, normalMat, normal);
+			}
+
+			float x = template.x(i);
+			float y = template.y(i);
+			float z = template.z(i);
+			pos.set(x, y, z, 1.0f);
+			pos.mul(modelMat);
+
+			int color = template.color(i);
+			if (snapHasColor) {
+				int cr = (int) (ARGB.red(color) * snapR);
+				int cg = (int) (ARGB.green(color) * snapG);
+				int cb = (int) (ARGB.blue(color) * snapB);
+				int ca = (int) (ARGB.alpha(color) * snapA);
+				color = ARGB.color(
+					Math.clamp(ca, 0, 255),
+					Math.clamp(cr, 0, 255),
+					Math.clamp(cg, 0, 255),
+					Math.clamp(cb, 0, 255)
+				);
+			}
+
+			float u = template.u(i);
+			float v = template.v(i);
+			if (snapShift != null) {
+				snapShift.shift(u, v, shiftOutput);
+				u = shiftOutput.u;
+				v = shiftOutput.v;
+			}
+
+			int light = template.light(i);
+			if (snapHasLight) {
+				light = SuperByteBuffer.maxLight(light, snapPackedLight);
+			}
+			if (snapUseLevelLight && snapLevel != null && lightCache != null) {
+				lightPos.set(((x - .5f) * 15 / 16f) + .5f, (y - .5f) * 15 / 16f + .5f, (z - .5f) * 15 / 16f + .5f, 1f);
+				lightPos.mul(localTransforms);
+				if (snapLightTransform != null) {
+					lightPos.mul(snapLightTransform);
+				}
+				BlockPos blockPos = BlockPos.containing(lightPos.x(), lightPos.y(), lightPos.z());
+				int levelLight = lightCache.computeIfAbsent(blockPos.asLong(), $ -> LightCoordsUtil.getLightCoords(snapLevel, blockPos));
+				light = SuperByteBuffer.maxLight(light, levelLight);
+			}
+
+			builder.addVertex(pos.x(), pos.y(), pos.z())
+				.setColor(color)
+				.setUv(u, v)
+				.setOverlay(resolvedOverlay)
+				.setLight(light)
+				.setNormal(normal.x(), normal.y(), normal.z());
+		}
 	}
 
 	@Override

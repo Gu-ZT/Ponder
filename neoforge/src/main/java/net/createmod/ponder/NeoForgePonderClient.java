@@ -7,6 +7,8 @@ import dev.anvilcraft.lib.v2.config.client.ConfigScreens;
 import net.createmod.catnip.animation.AnimationTickHolder;
 import net.createmod.catnip.config.ui.BaseConfigScreen;
 import net.createmod.catnip.data.Couple;
+import net.createmod.catnip.gui.element.GuiGameElementPipRenderer;
+import net.createmod.catnip.gui.element.GuiGameElementRenderState;
 import net.createmod.catnip.levelWrappers.WrappedClientLevel;
 import net.createmod.catnip.placement.PlacementClient;
 import net.createmod.catnip.render.StitchedSprite;
@@ -87,6 +89,7 @@ public class NeoForgePonderClient {
 
 	private static void registerPictureInPictureRenderers(RegisterPictureInPictureRenderersEvent event) {
 		event.register(PonderSceneRenderState.class, PonderSceneRenderer::new);
+		event.register(GuiGameElementRenderState.class, GuiGameElementPipRenderer::new);
 	}
 
 	private static void onTickPre(ClientTickEvent.Pre event) {

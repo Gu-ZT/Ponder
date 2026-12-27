@@ -20,6 +20,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.longs.Long2IntMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.LightCoordsUtil;
@@ -81,6 +83,151 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 
 		transforms = new PoseStack();
 		transforms.pushPose();
+	}
+
+	@Override
+	public void submitInto(PoseStack ms, SubmitNodeCollector collector, RenderType renderType) {
+		if (isEmpty()) {
+			reset();
+			return;
+		}
+
+		final Matrix4f snapLocalPose = new Matrix4f(transforms.last().pose());
+		final Matrix3f snapLocalNormal = new Matrix3f(transforms.last().normal());
+		final boolean snapShouldColor = shouldColor;
+		final int snapR = r;
+		final int snapG = g;
+		final int snapB = b;
+		final int snapA = a;
+		final SpriteShiftFunc snapShift = spriteShiftFunc;
+		final int snapOverlay = hasOverlay ? overlay : OverlayTexture.NO_OVERLAY;
+		final boolean snapUseWorldLight = useWorldLight;
+		final BlockAndLightGetter snapLevel = levelWithLight;
+		final Matrix4f snapLightTransform = lightTransform != null ? new Matrix4f(lightTransform) : null;
+		final boolean snapHasLight = hasCustomLight;
+		final int snapPackedLight = packedLightCoordinates;
+		final boolean snapHybridLight = hybridLight;
+
+		reset();
+
+		collector.submitCustomGeometry(ms, renderType, (pose, consumer) -> renderSnapshot(
+			pose,
+			consumer,
+			snapLocalPose,
+			snapLocalNormal,
+			snapShouldColor,
+			snapR,
+			snapG,
+			snapB,
+			snapA,
+			snapShift,
+			snapOverlay,
+			snapUseWorldLight,
+			snapLevel,
+			snapLightTransform,
+			snapHasLight,
+			snapPackedLight,
+			snapHybridLight
+		));
+	}
+
+	private void renderSnapshot(
+		PoseStack.Pose inputPose,
+		VertexConsumer consumer,
+		Matrix4f localTransforms,
+		Matrix3f localNormalTransforms,
+		boolean snapShouldColor,
+		int snapR,
+		int snapG,
+		int snapB,
+		int snapA,
+		@Nullable SpriteShiftFunc snapShift,
+		int resolvedOverlay,
+		boolean snapUseWorldLight,
+		@Nullable BlockAndLightGetter snapLevel,
+		@Nullable Matrix4f snapLightTransform,
+		boolean snapHasLight,
+		int snapPackedLight,
+		boolean snapHybridLight
+	) {
+		Long2IntMap lightCache = snapUseWorldLight ? new Long2IntOpenHashMap() : null;
+		Matrix4f modelMatrix = new Matrix4f(inputPose.pose()).mul(localTransforms);
+		Matrix3f normalMatrix = new Matrix3f(inputPose.normal()).mul(localNormalTransforms);
+
+		int count = vertexCount();
+		Vector3f normal = new Vector3f(0f, 1f, 0f);
+		Vector4f pos = new Vector4f();
+		Vector4f lightPos = new Vector4f();
+		ShiftOutput shiftOut = new ShiftOutput();
+
+		for (int i = 0; i < count; i++) {
+			if ((i & 3) == 0) {
+				computeQuadNormal(i, count, normalMatrix, normal);
+			}
+
+			float x = getX(i);
+			float y = getY(i);
+			float z = getZ(i);
+
+			pos.set(x, y, z, 1F).mul(modelMatrix);
+
+			consumer.addVertex(pos.x(), pos.y(), pos.z());
+
+			int cr, cg, cb, ca;
+			if (snapShouldColor) {
+				cr = snapR;
+				cg = snapG;
+				cb = snapB;
+				ca = snapA;
+			} else {
+				cr = getR(i) & 0xFF;
+				cg = getG(i) & 0xFF;
+				cb = getB(i) & 0xFF;
+				ca = getA(i) & 0xFF;
+			}
+			consumer.setColor(cr, cg, cb, ca);
+
+			float u = getU(i);
+			float v = getV(i);
+			if (snapShift != null) {
+				snapShift.shift(u, v, shiftOut);
+				u = shiftOut.u;
+				v = shiftOut.v;
+			}
+			consumer.setUv(u, v);
+			consumer.setOverlay(resolvedOverlay);
+
+			int light;
+			if (snapUseWorldLight && lightCache != null) {
+				lightPos.set(((x - .5f) * 15 / 16f) + .5f, (y - .5f) * 15 / 16f + .5f, (z - .5f) * 15 / 16f + .5f, 1f);
+				lightPos.mul(localTransforms);
+				if (snapLightTransform != null) {
+					lightPos.mul(snapLightTransform);
+				}
+				BlockAndLightGetter lightLevel = snapLevel != null ? snapLevel : Minecraft.getInstance().level;
+				if (lightLevel != null) {
+					BlockPos blockPos = BlockPos.containing(lightPos.x(), lightPos.y(), lightPos.z());
+					light = lightCache.computeIfAbsent(blockPos.asLong(), $ -> LightCoordsUtil.getLightCoords(lightLevel, blockPos));
+				} else {
+					light = getLight(i);
+				}
+				if (snapHasLight) {
+					light = SuperByteBuffer.maxLight(light, snapPackedLight);
+				}
+			} else if (snapHasLight) {
+				light = snapPackedLight;
+			} else {
+				light = getLight(i);
+			}
+
+			if (snapHybridLight) {
+				consumer.setLight(SuperByteBuffer.maxLight(light, getLight(i)));
+			} else {
+				consumer.setLight(light);
+			}
+
+			consumer.setNormal(normal.x(), normal.y(), normal.z());
+		}
 	}
 
 	@Override

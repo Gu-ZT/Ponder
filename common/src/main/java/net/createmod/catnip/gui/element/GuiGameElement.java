@@ -1,12 +1,15 @@
 package net.createmod.catnip.gui.element;
 
+import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 
 import dev.engine_room.flywheel.lib.model.baked.PartialModel;
 import net.createmod.catnip.gui.ILightingSettings;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -58,6 +61,7 @@ public class GuiGameElement {
 		protected int color = 0xFFFFFF;
 		protected int padding = 0;
 		protected Vector2f rotationOffset = new Vector2f();
+		protected float rotationOffsetZ = 0;
 		@Nullable
 		protected ILightingSettings customLighting = null;
 
@@ -77,7 +81,7 @@ public class GuiGameElement {
 
 		public GuiRenderBuilder rotateBlock(double xRot, double yRot, double zRot) {
 			return this.rotate(xRot, yRot, zRot)
-				.withRotationOffset(new Vector2f(0.5f, 0.5f));
+				.withRotationOffset(new Vec3(0.5, 0.5, 0.5));
 		}
 
 		public GuiRenderBuilder scale(double scale) {
@@ -97,11 +101,13 @@ public class GuiGameElement {
 
 		public GuiRenderBuilder withRotationOffset(Vector2f offset) {
 			this.rotationOffset = offset;
+			this.rotationOffsetZ = 0;
 			return this;
 		}
 
 		public GuiRenderBuilder withRotationOffset(Vec3 offset) {
 			this.rotationOffset = new Vector2f((float) offset.x, (float) offset.y);
+			this.rotationOffsetZ = (float) offset.z;
 			return this;
 		}
 
@@ -119,6 +125,55 @@ public class GuiGameElement {
 
 		protected void cleanUpMatrix(Matrix3x2fStack poseStack) {
 			poseStack.popMatrix();
+		}
+
+		protected void submitPipModel(
+			GuiGraphicsExtractor graphics,
+			@Nullable BlockState blockState,
+			@Nullable BlockEntity blockEntity,
+			@Nullable PartialModel partialModel
+		) {
+			float renderScale = (float) scale;
+			if (Math.abs(renderScale) < 1e-4f)
+				return;
+
+			float originX = x + padding;
+			float originY = y + padding;
+			float centerX = originX + (float) (xLocal + 0.5) * renderScale;
+			float centerY = originY + (float) (yLocal - 0.5) * renderScale;
+			int halfExtent = Math.max(16, (int) Math.ceil(Math.abs(renderScale) * 1.75 + Math.max(0, padding) + 4));
+			int x0 = Mth.floor(centerX - halfExtent);
+			int y0 = Mth.floor(centerY - halfExtent);
+			int x1 = Mth.ceil(centerX + halfExtent);
+			int y1 = Mth.ceil(centerY + halfExtent);
+
+			int guiScale = Math.max(1, Minecraft.getInstance().getWindow().getGuiScale());
+			graphics.submitPictureInPictureRenderState(new GuiGameElementRenderState(
+				new Matrix3x2f(graphics.pose()),
+				graphics.peekScissorStack(),
+				x0,
+				y0,
+				x1,
+				y1,
+				originX,
+				originY,
+				renderScale,
+				(float) xLocal,
+				(float) yLocal,
+				(float) zLocal,
+				(float) xRot,
+				(float) yRot,
+				(float) zRot,
+				rotationOffset.x,
+				rotationOffset.y,
+				rotationOffsetZ,
+				color,
+				customLighting,
+				blockState,
+				blockEntity,
+				partialModel,
+				guiScale
+			));
 		}
 	}
 
@@ -164,12 +219,9 @@ public class GuiGameElement {
 
 		@Override
 		public void render(GuiGraphicsExtractor graphics) {
-			if (fallbackStack.isEmpty())
+			if (blockState.isAir() && blockState.getFluidState().isEmpty())
 				return;
-			Matrix3x2fStack poseStack = graphics.pose();
-			prepareMatrix(poseStack);
-			graphics.item(fallbackStack, 0, 0);
-			cleanUpMatrix(poseStack);
+			submitPipModel(graphics, blockState, null, null);
 		}
 	}
 
@@ -180,6 +232,13 @@ public class GuiGameElement {
 		public GuiBlockEntityRenderBuilder(BlockState blockState, @Nullable BlockEntity blockEntity) {
 			super(blockState);
 			this.blockEntity = blockEntity;
+		}
+
+		@Override
+		public void render(GuiGraphicsExtractor graphics) {
+			if (blockState.isAir() && blockEntity == null)
+				return;
+			submitPipModel(graphics, blockState, blockEntity, null);
 		}
 	}
 
@@ -192,7 +251,9 @@ public class GuiGameElement {
 
 		@Override
 		public void render(GuiGraphicsExtractor graphics) {
-			// Standalone 3D partial-model PiP rendering deferred to Vulkan-safe PiP renderer
+			if (partial == null)
+				return;
+			submitPipModel(graphics, Blocks.AIR.defaultBlockState(), null, partial);
 		}
 	}
 }
