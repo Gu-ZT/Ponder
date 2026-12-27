@@ -5,6 +5,7 @@ import org.joml.Matrix3fc;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionfc;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
@@ -49,6 +50,7 @@ public class ShadeSeparatingSuperByteBuffer implements SuperByteBuffer {
 	private final Matrix4f modelMat = new Matrix4f();
 	private final Matrix3f normalMat = new Matrix3f();
 	private final Vector4f pos = new Vector4f();
+	private final Vector3f normal = new Vector3f();
 	private final ShiftOutput shiftOutput = new ShiftOutput();
 	private final Vector4f lightPos = new Vector4f();
 
@@ -87,6 +89,7 @@ public class ShadeSeparatingSuperByteBuffer implements SuperByteBuffer {
 		normalMat.mul(localNormalTransforms);
 
 		Vector4f pos = this.pos;
+		Vector3f normal = this.normal;
 		ShiftOutput shiftOutput = this.shiftOutput;
 		Vector4f lightPos = this.lightPos;
 
@@ -94,12 +97,18 @@ public class ShadeSeparatingSuperByteBuffer implements SuperByteBuffer {
 		int shadeSwapIndex = 0;
 		int nextShadeSwapVertex = shadeSwapIndex < shadeSwapVertices.length ? shadeSwapVertices[shadeSwapIndex] : -1;
 
+		int resolvedOverlay = hasCustomOverlay ? overlay : OverlayTexture.NO_OVERLAY;
 		int vertexCount = template.vertexCount();
+		normal.set(0f, 1f, 0f);
 		for (int i = 0; i < vertexCount; i++) {
 			if (i == nextShadeSwapVertex) {
 				shaded = !shaded;
 				shadeSwapIndex++;
 				nextShadeSwapVertex = shadeSwapIndex < shadeSwapVertices.length ? shadeSwapVertices[shadeSwapIndex] : -1;
+			}
+
+			if ((i & 3) == 0) {
+				computeQuadNormal(template, i, vertexCount, normalMat, normal);
 			}
 
 			float x = template.x(i);
@@ -143,16 +152,48 @@ public class ShadeSeparatingSuperByteBuffer implements SuperByteBuffer {
 				light = SuperByteBuffer.maxLight(light, getLight(levelWithLight, lightPos));
 			}
 
-			VertexConsumer vc = builder.addVertex(pos.x(), pos.y(), pos.z())
+			builder.addVertex(pos.x(), pos.y(), pos.z())
 				.setColor(color)
 				.setUv(u, v)
-				.setLight(light);
-			if (hasCustomOverlay) {
-				vc.setOverlay(overlay);
-			}
+				.setOverlay(resolvedOverlay)
+				.setLight(light)
+				.setNormal(normal.x(), normal.y(), normal.z());
 		}
 
 		reset();
+	}
+
+	private static void computeQuadNormal(TemplateMesh template, int quadStart, int vertexCount, Matrix3f normalMat, Vector3f out) {
+		if (quadStart + 2 < vertexCount) {
+			float x0 = template.x(quadStart);
+			float y0 = template.y(quadStart);
+			float z0 = template.z(quadStart);
+			float e1x = template.x(quadStart + 1) - x0;
+			float e1y = template.y(quadStart + 1) - y0;
+			float e1z = template.z(quadStart + 1) - z0;
+			float e2x = template.x(quadStart + 2) - x0;
+			float e2y = template.y(quadStart + 2) - y0;
+			float e2z = template.z(quadStart + 2) - z0;
+			float nx = e1y * e2z - e1z * e2y;
+			float ny = e1z * e2x - e1x * e2z;
+			float nz = e1x * e2y - e1y * e2x;
+			float lenSq = nx * nx + ny * ny + nz * nz;
+			if (lenSq > 1e-12f) {
+				out.set(nx, ny, nz).mul(normalMat);
+				float tLenSq = out.lengthSquared();
+				if (tLenSq > 1e-12f) {
+					out.mul((float) (1.0 / Math.sqrt(tLenSq)));
+					return;
+				}
+			}
+		}
+		out.set(0f, 1f, 0f).mul(normalMat);
+		float lenSq = out.lengthSquared();
+		if (lenSq > 1e-12f) {
+			out.mul((float) (1.0 / Math.sqrt(lenSq)));
+		} else {
+			out.set(0f, 1f, 0f);
+		}
 	}
 
 	@Override

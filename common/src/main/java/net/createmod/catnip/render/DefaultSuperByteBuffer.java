@@ -8,6 +8,7 @@ import org.joml.Matrix3fc;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionfc;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.jspecify.annotations.Nullable;
 
@@ -91,7 +92,18 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 		Matrix4f localTransforms = transforms.last().pose();
 		modelMatrix.mul(localTransforms);
 
-		for (int i = 0; i < vertexCount(); i++) {
+		Matrix3f normalMatrix = new Matrix3f(ms.last().normal());
+		normalMatrix.mul(transforms.last().normal());
+
+		int resolvedOverlay = hasOverlay ? overlay : OverlayTexture.NO_OVERLAY;
+		int count = vertexCount();
+		Vector3f normal = new Vector3f(0f, 1f, 0f);
+
+		for (int i = 0; i < count; i++) {
+			if ((i & 3) == 0) {
+				computeQuadNormal(i, count, normalMatrix, normal);
+			}
+
 			float x = getX(i);
 			float y = getY(i);
 			float z = getZ(i);
@@ -127,6 +139,7 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 			}
 
 			consumer.setUv(u, v);
+			consumer.setOverlay(resolvedOverlay);
 
 			int light;
 			if (useWorldLight) {
@@ -153,12 +166,43 @@ public class DefaultSuperByteBuffer implements SuperByteBuffer {
 				consumer.setLight(light);
 			}
 
-			if (hasOverlay) {
-				consumer.setOverlay(overlay);
-			}
+			consumer.setNormal(normal.x(), normal.y(), normal.z());
 		}
 
 		reset();
+	}
+
+	private void computeQuadNormal(int quadStart, int vertexCount, Matrix3f normalMat, Vector3f out) {
+		if (quadStart + 2 < vertexCount) {
+			float x0 = getX(quadStart);
+			float y0 = getY(quadStart);
+			float z0 = getZ(quadStart);
+			float e1x = getX(quadStart + 1) - x0;
+			float e1y = getY(quadStart + 1) - y0;
+			float e1z = getZ(quadStart + 1) - z0;
+			float e2x = getX(quadStart + 2) - x0;
+			float e2y = getY(quadStart + 2) - y0;
+			float e2z = getZ(quadStart + 2) - z0;
+			float nx = e1y * e2z - e1z * e2y;
+			float ny = e1z * e2x - e1x * e2z;
+			float nz = e1x * e2y - e1y * e2x;
+			float lenSq = nx * nx + ny * ny + nz * nz;
+			if (lenSq > 1e-12f) {
+				out.set(nx, ny, nz).mul(normalMat);
+				float tLenSq = out.lengthSquared();
+				if (tLenSq > 1e-12f) {
+					out.mul((float) (1.0 / Math.sqrt(tLenSq)));
+					return;
+				}
+			}
+		}
+		out.set(0f, 1f, 0f).mul(normalMat);
+		float lenSq = out.lengthSquared();
+		if (lenSq > 1e-12f) {
+			out.mul((float) (1.0 / Math.sqrt(lenSq)));
+		} else {
+			out.set(0f, 1f, 0f);
+		}
 	}
 
 	@Override
