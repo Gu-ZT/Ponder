@@ -197,11 +197,11 @@ public class Color {
 	}
 
 	/**
-	 * Mojang's Font renderer adjusts colors with alpha values below 5 to be a solid color instead.
-	 * This method prevents the scaling to go below this threshold
+	 * MC 26.4.1's {@code core/text.fsh} discards fragments with {@code color.a < 0.1} (alpha &lt;= 25).
+	 * Clamp the minimum scaled alpha to {@code 0x1A} (26/255 &approx; 0.102) so visible fading text is never discarded.
 	 */
 	public Color scaleAlphaForText(float factor) {
-		return ensureMutable().setAlphaUnchecked(Math.max(0x05, (int) (getAlpha() * Math.clamp(factor, 0, 1))));
+		return ensureMutable().setAlphaUnchecked(Math.max(0x1A, (int) (getAlpha() * Math.clamp(factor, 0, 1))));
 	}
 
 	public Color mixWith(Color other, float weight) {
