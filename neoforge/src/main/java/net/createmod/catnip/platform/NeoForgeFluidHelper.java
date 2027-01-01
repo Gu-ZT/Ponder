@@ -19,10 +19,13 @@ public class NeoForgeFluidHelper implements ModFluidHelper<FluidStack> {
 		FluidState state = fluid.defaultFluidState();
 		FluidModel model = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(state);
 		if (model.fluidTintSource() != null) {
-			if (level != null && pos != null) {
-				return model.fluidTintSource().colorInWorld(state, level.getBlockState(pos), level, pos);
+			int color = (level != null && pos != null)
+				? model.fluidTintSource().colorInWorld(state, level.getBlockState(pos), level, pos)
+				: model.fluidTintSource().colorAsStack(stack);
+			if ((color & 0xFF000000) == 0) {
+				color |= 0xFF000000;
 			}
-			return model.fluidTintSource().color(state);
+			return color;
 		}
 		return 0xFFFFFFFF;
 	}

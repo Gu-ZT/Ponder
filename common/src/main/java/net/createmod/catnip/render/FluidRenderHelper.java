@@ -7,10 +7,7 @@ import com.mojang.math.Axis;
 import net.createmod.catnip.data.Iterate;
 import net.createmod.catnip.platform.CatnipServices;
 import net.createmod.catnip.platform.services.ModFluidHelper;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
-import net.minecraft.client.renderer.block.FluidModel;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
@@ -125,9 +122,12 @@ public final class FluidRenderHelper<T> {
 		OrderedSubmitNodeCollector submitNode, PoseStack ms,
 		int light, boolean renderBottom, boolean invertGasses
 	) {
-		submitNode.submitCustomGeometry(ms, RenderTypes.translucentMovingBlock(), (pose, vertexConsumer) ->
-			renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, vertexConsumer, pose, light, renderBottom)
-		);
+		submitNode.submitCustomGeometry(ms, PonderRenderTypes.fluid(), (pose, vertexConsumer) -> {
+			PoseStack copy = new PoseStack();
+			copy.last().pose().set(pose.pose());
+			copy.last().normal().set(pose.normal());
+			renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, vertexConsumer, copy, light, renderBottom, invertGasses);
+		});
 	}
 
 	public static void renderFluidBox(
@@ -150,6 +150,7 @@ public final class FluidRenderHelper<T> {
 		renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, getFluidBuilder(buffer), ms, light, renderBottom, invertGasses);
 	}
 
+	@SuppressWarnings("unchecked")
 	public static void renderFluidBox(
 		FluidStack fluidStack,
 		float xMin, float yMin, float zMin,
@@ -157,8 +158,28 @@ public final class FluidRenderHelper<T> {
 		VertexConsumer builder, PoseStack ms,
 		int light, boolean renderBottom, boolean invertGasses
 	) {
+		if (fluidStack.isEmpty())
+			return;
+
+		ModFluidHelper<FluidStack> helper = (ModFluidHelper<FluidStack>) CatnipServices.FLUID_HELPER;
+		TextureAtlasSprite fluidTexture = helper.getStillTextureOrMissing(fluidStack);
+		int color = helper.getColor(fluidStack, null, null);
+		if ((color & 0xFF000000) == 0) {
+			color |= 0xFF000000;
+		}
+
+		int blockLightIn = (light >> 4) & 0xF;
+		int luminosity = Math.max(blockLightIn, helper.getLuminosity(fluidStack));
+		light = (light & 0xF00000) | (luminosity << 4);
+
+		Vec3 center = new Vec3(xMin + (xMax - xMin) / 2, yMin + (yMax - yMin) / 2, zMin + (zMax - zMin) / 2);
 		ms.pushPose();
-		renderFluidBox(fluidStack, xMin, yMin, zMin, xMax, yMax, zMax, builder, ms.last(), light, renderBottom);
+		if (invertGasses && helper.isLighterThanAir(fluidStack)) {
+			ms.translate(center.x, center.y, center.z);
+			ms.rotate(Axis.XP.rotationDegrees(180));
+			ms.translate(-center.x, -center.y, -center.z);
+		}
+		renderFluidFaces(xMin, yMin, zMin, xMax, yMax, zMax, builder, ms.last(), light, color, fluidTexture, renderBottom);
 		ms.popPose();
 	}
 
@@ -180,29 +201,6 @@ public final class FluidRenderHelper<T> {
 		int light, boolean renderBottom, boolean invertGasses
 	) {
 		renderFluidBox(new FluidStack(fluid, amount), xMin, yMin, zMin, xMax, yMax, zMax, buffer, ms, light, renderBottom, invertGasses);
-	}
-
-	private static void renderFluidBox(
-		FluidStack fluidStack,
-		float xMin, float yMin, float zMin,
-		float xMax, float yMax, float zMax,
-		VertexConsumer builder, PoseStack.Pose peek,
-		int light, boolean renderBottom
-	) {
-		if (fluidStack.isEmpty())
-			return;
-
-		FluidState fluidState = fluidStack.getFluid().defaultFluidState();
-		FluidModel fluidModel = Minecraft.getInstance().getModelManager().getFluidStateModelSet().get(fluidState);
-		TextureAtlasSprite fluidTexture = fluidModel.stillMaterial().sprite();
-		int color = fluidModel.fluidTintSource() != null
-			? fluidModel.fluidTintSource().color(fluidState)
-			: 0xFFFFFFFF;
-		if ((color & 0xFF000000) == 0) {
-			color |= 0xFF000000;
-		}
-
-		renderFluidFaces(xMin, yMin, zMin, xMax, yMax, zMax, builder, peek, light, color, fluidTexture, renderBottom);
 	}
 
 	private static void renderFluidFaces(

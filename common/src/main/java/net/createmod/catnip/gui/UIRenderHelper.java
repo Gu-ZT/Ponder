@@ -1,18 +1,22 @@
 package net.createmod.catnip.gui;
 
+import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
 import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Constants;
 
 import net.createmod.catnip.data.Couple;
 import net.createmod.catnip.theme.Color;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
@@ -128,7 +132,124 @@ public class UIRenderHelper {
 	}
 
 	public static void breadcrumbArrow(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int indent, Color startColor, Color endColor) {
-		graphics.fillGradient(x, y, x + width, y + height, startColor.getRGB(), endColor.getRGB());
+		if (width == 0 || height == 0)
+			return;
+		graphics.submitGuiElementRenderState(new BreadcrumbArrowRenderState(
+			new Matrix3x2f(graphics.pose()),
+			x, y, width, height, indent,
+			startColor.getRGB(), endColor.getRGB(),
+			graphics.peekScissorStack()
+		));
+	}
+
+	private record BreadcrumbArrowRenderState(
+		Matrix3x2f pose,
+		int x,
+		int y,
+		int width,
+		int height,
+		int indent,
+		int startColor,
+		int endColor,
+		@Nullable ScreenRectangle scissorArea,
+		@Nullable ScreenRectangle bounds
+	) implements GuiElementRenderState {
+		BreadcrumbArrowRenderState(Matrix3x2f pose, int x, int y, int width, int height, int indent, int startColor, int endColor, @Nullable ScreenRectangle scissorArea) {
+			this(pose, x, y, width, height, indent, startColor, endColor, scissorArea, computeBounds(pose, x, y, width, height, indent, scissorArea));
+		}
+
+		private static @Nullable ScreenRectangle computeBounds(Matrix3x2f pose, int x, int y, int width, int height, int indent, @Nullable ScreenRectangle scissorArea) {
+			int xMin = Math.min(Math.min(x, x + width), Math.min(x + indent, x + width + indent));
+			int xMax = Math.max(Math.max(x, x + width), Math.max(x + indent, x + width + indent));
+			int yMin = Math.min(y, y + height);
+			int yMax = Math.max(y, y + height);
+			ScreenRectangle rect = new ScreenRectangle(xMin, yMin, Math.max(1, xMax - xMin), Math.max(1, yMax - yMin)).transformMaxBounds(pose);
+			return scissorArea != null ? scissorArea.intersection(rect) : rect;
+		}
+
+		@Override
+		public GuiPipeline pipeline() {
+			return GuiPipeline.DEFAULT;
+		}
+
+		@Override
+		public TextureSetup textureSetup() {
+			return TextureSetup.noTexture();
+		}
+
+		@Override
+		public void buildVertices(VertexConsumer consumer) {
+			float xLeft;
+			float xRight;
+			int leftColor;
+			int rightColor;
+			if (width >= 0) {
+				xLeft = x;
+				xRight = x + width;
+				leftColor = startColor;
+				rightColor = endColor;
+			} else {
+				xLeft = x + width;
+				xRight = x;
+				leftColor = endColor;
+				rightColor = startColor;
+			}
+			float y0 = Math.min(y, y + height);
+			float y1 = Math.max(y, y + height);
+			float ym = (y0 + y1) / 2f;
+			float ind = indent;
+
+			// Top half of chevron (front-facing CCW in screen Y-down coordinates)
+			consumer.addVertexWith2DPose(pose, xLeft, y0).setColor(leftColor);
+			consumer.addVertexWith2DPose(pose, xLeft + ind, ym).setColor(leftColor);
+			consumer.addVertexWith2DPose(pose, xRight + ind, ym).setColor(rightColor);
+			consumer.addVertexWith2DPose(pose, xRight, y0).setColor(rightColor);
+
+			// Bottom half of chevron
+			consumer.addVertexWith2DPose(pose, xLeft + ind, ym).setColor(leftColor);
+			consumer.addVertexWith2DPose(pose, xLeft, y1).setColor(leftColor);
+			consumer.addVertexWith2DPose(pose, xRight, y1).setColor(rightColor);
+			consumer.addVertexWith2DPose(pose, xRight + ind, ym).setColor(rightColor);
+		}
+	}
+
+	private record ColoredTextureSetupRenderState(
+		Matrix3x2f pose,
+		TextureSetup textureSetup,
+		int x,
+		int y,
+		int width,
+		int height,
+		float u0,
+		float v0,
+		float u1,
+		float v1,
+		int color,
+		@Nullable ScreenRectangle scissorArea,
+		@Nullable ScreenRectangle bounds
+	) implements GuiElementRenderState {
+		ColoredTextureSetupRenderState(Matrix3x2f pose, TextureSetup textureSetup, int x, int y, int width, int height,
+									   float u0, float v0, float u1, float v1, int color, @Nullable ScreenRectangle scissorArea) {
+			this(pose, textureSetup, x, y, width, height, u0, v0, u1, v1, color, scissorArea, computeBounds(pose, x, y, width, height, scissorArea));
+		}
+
+		private static @Nullable ScreenRectangle computeBounds(Matrix3x2f pose, int x, int y, int width, int height, @Nullable ScreenRectangle scissorArea) {
+			ScreenRectangle rect = new ScreenRectangle(x, y, Math.max(1, width), Math.max(1, height)).transformMaxBounds(pose);
+			return scissorArea != null ? scissorArea.intersection(rect) : rect;
+		}
+
+		@Override
+		public GuiPipeline pipeline() {
+			return GuiPipeline.TEXTURED;
+		}
+
+		@Override
+		public void buildVertices(VertexConsumer consumer) {
+			consumer.addVertexWith2DPose(pose, x, y).setUv(u0, v0).setColor(color);
+			consumer.addVertexWith2DPose(pose, x, y + height).setUv(u0, v1).setColor(color);
+			consumer.addVertexWith2DPose(pose, x + width, y + height).setUv(u1, v1).setColor(color);
+			consumer.addVertexWith2DPose(pose, x + width, y).setUv(u1, v0).setColor(color);
+		}
 	}
 
 	public static void drawColoredTexture(GuiGraphicsExtractor graphics, Color c, int x, int y, int texLeft, int texTop, int width, int height) {
@@ -152,9 +273,14 @@ public class UIRenderHelper {
 	}
 
 	public static void drawColoredTexture(GuiGraphicsExtractor graphics, TextureSetup texture, Color c, int x, int y, int texLeft, int texTop, int width, int height) {
-		if (lastBoundTexture != null) {
-			drawColoredTexture(graphics, lastBoundTexture, c, x, y, texLeft, texTop, width, height, 256, 256);
-		}
+		graphics.submitGuiElementRenderState(new ColoredTextureSetupRenderState(
+			new Matrix3x2f(graphics.pose()),
+			texture,
+			x, y, width, height,
+			texLeft / 256f, texTop / 256f, (texLeft + width) / 256f, (texTop + height) / 256f,
+			c.getRGB(),
+			graphics.peekScissorStack()
+		));
 	}
 
 	public static void drawStretched(GuiGraphicsExtractor graphics, int left, int top, int w, int h, int z, TextureSheetSegment tex) {

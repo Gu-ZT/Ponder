@@ -11,6 +11,7 @@ import net.createmod.catnip.placement.PlacementClient;
 import net.createmod.catnip.platform.CatnipServices;
 import net.createmod.catnip.render.CachedBuffers;
 import net.createmod.catnip.render.DefaultSuperRenderTypeBuffer;
+import net.createmod.catnip.render.SubmitNodeSuperRenderTypeBuffer;
 import net.createmod.catnip.render.SuperByteBufferCache;
 import net.createmod.catnip.render.SuperRenderTypeBuffer;
 import net.createmod.ponder.command.SimplePonderActions;
@@ -19,6 +20,7 @@ import net.createmod.ponder.foundation.content.BasePonderPlugin;
 import net.createmod.ponder.foundation.content.DebugPonderPlugin;
 import net.createmod.ponder.foundation.element.WorldSectionElementImpl;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.world.phys.Vec3;
 
 public class PonderClient {
@@ -57,6 +59,20 @@ public class PonderClient {
 
 	}
 
+	public static void onRenderWorld(PoseStack ms, SubmitNodeCollector collector, Vec3 cameraPos) {
+		float partialTicks = AnimationTickHolder.getPartialTicks();
+
+		ms.pushPose();
+		SuperRenderTypeBuffer buffer = new SubmitNodeSuperRenderTypeBuffer(collector);
+
+		GHOST_BLOCKS.renderAll(ms, buffer, cameraPos);
+		Outliner.getInstance().renderOutlines(ms, buffer, cameraPos, partialTicks);
+
+		buffer.draw();
+		ms.popPose();
+	}
+
+	@Deprecated
 	public static void onRenderWorld(PoseStack ms) {
 		Vec3 cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position();
 		float partialTicks = AnimationTickHolder.getPartialTicks();

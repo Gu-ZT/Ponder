@@ -45,6 +45,8 @@
   "ponder.configuration.indicatorScale": "Indicator Scale",
   "ponder.configuration.indicatorScale.tooltip": "Change the size of the Indicator by this multiplier.",
 
+  "catnip.gui.step_back": "Go Back",
+  "catnip.gui.exit": "Exit",
   "catnip.ui.client_config_button_label": "Client Config",
   "catnip.ui.common_config_button_label": "Common Config",
   "catnip.ui.server_config_button_label": "Server Config",

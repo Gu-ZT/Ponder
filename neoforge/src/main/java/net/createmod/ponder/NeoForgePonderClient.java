@@ -31,7 +31,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.client.event.TextureAtlasStitchedEvent;
 import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import net.neoforged.neoforge.common.NeoForge;
@@ -97,8 +97,12 @@ public class NeoForgePonderClient {
 		PonderTooltipHandler.tick();
 	}
 
-	private static void onRenderWorld(RenderLevelStageEvent.AfterLevel event) {
-		PonderClient.onRenderWorld(event.getPoseStack());
+	private static void onRenderWorld(SubmitCustomGeometryEvent event) {
+		PonderClient.onRenderWorld(
+			event.getPoseStack(),
+			event.getSubmitNodeCollector(),
+			event.getLevelRenderState().cameraRenderState.pos
+		);
 	}
 
 	private static void onLoadWorld(LevelEvent.Load event) {

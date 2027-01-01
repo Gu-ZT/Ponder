@@ -45,6 +45,8 @@
   "ponder.configuration.indicatorScale": "指示器缩放",
   "ponder.configuration.indicatorScale.tooltip": "按此倍率调整放置辅助指示器的大小。",
 
+  "catnip.gui.step_back": "返回",
+  "catnip.gui.exit": "退出",
   "catnip.ui.client_config_button_label": "客户端配置",
   "catnip.ui.common_config_button_label": "通用配置",
   "catnip.ui.server_config_button_label": "服务端配置",

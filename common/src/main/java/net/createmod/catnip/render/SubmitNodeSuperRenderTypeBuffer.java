@@ -32,6 +32,10 @@ public class SubmitNodeSuperRenderTypeBuffer implements SuperRenderTypeBuffer {
 		this.collector = collector;
 	}
 
+	public SubmitNodeCollector getCollector() {
+		return collector;
+	}
+
 	@Override
 	public VertexConsumer getEarlyBuffer(RenderType type) {
 		return early.getBuffer(type);
